@@ -40,12 +40,20 @@ Output schema:
 }
 """
 
+_LANGUAGE_LABELS: dict[str, str] = {
+    "english": "English",
+    "persian": "Persian (Farsi)",
+}
+
 _HUMAN_TMPL = """\
 ## Topic
 {definition}
 
 ## Key questions
 {questions}
+
+## Output language
+Write the summary, decisions, and open items in {language_label}.
 
 ## Current decision log (do not duplicate these)
 {decision_log_block}
@@ -83,6 +91,9 @@ def round_extractor_node(state: DiscussionState) -> dict:
         f"{i+1}. {q}" for i, q in enumerate(framing["questions"])
     )
 
+    language = state.get("language", "english")
+    language_label = _LANGUAGE_LABELS.get(language, "English")
+
     llm = get_extractor_llm()
     messages = [
         SystemMessage(content=_SYSTEM),
@@ -90,6 +101,7 @@ def round_extractor_node(state: DiscussionState) -> dict:
             content=_HUMAN_TMPL.format(
                 definition=framing["definition"],
                 questions=questions_block,
+                language_label=language_label,
                 decision_log_block=decision_log_block,
                 open_items_block=open_items_block,
                 round_num=current_round,

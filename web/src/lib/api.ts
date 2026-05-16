@@ -1,4 +1,4 @@
-import type { ModelId, OutputType, SessionEvent } from '../types'
+import type { ModelId, OutputType, ResponseStyle, Language, SessionEvent } from '../types'
 
 const API_BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? ''
 
@@ -14,6 +14,8 @@ interface SessionPayload {
   agents: AgentPayload[]
   discussion_rounds: number
   output_type: OutputType
+  response_style: ResponseStyle
+  language: Language
 }
 
 export async function createSession(payload: SessionPayload): Promise<string> {

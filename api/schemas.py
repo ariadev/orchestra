@@ -6,6 +6,8 @@ _VALID_OUTPUT_TYPES = {
     "content", "technical_report", "product_spec",
     "strategy", "decision_brief", "general",
 }
+_VALID_STYLES = {"normal", "concise", "detailed"}
+_VALID_LANGUAGES = {"english", "persian"}
 
 
 class AgentConfig(BaseModel):
@@ -35,6 +37,8 @@ class SessionRequest(BaseModel):
     agents: list[AgentConfig]
     discussion_rounds: int = 3
     output_type: str = "general"
+    response_style: str = "normal"
+    language: str = "english"
 
     @field_validator("topic")
     @classmethod
@@ -62,6 +66,16 @@ class SessionRequest(BaseModel):
     @classmethod
     def valid_output_type(cls, v: str) -> str:
         return v if v in _VALID_OUTPUT_TYPES else "general"
+
+    @field_validator("response_style")
+    @classmethod
+    def valid_style(cls, v: str) -> str:
+        return v if v in _VALID_STYLES else "normal"
+
+    @field_validator("language")
+    @classmethod
+    def valid_language(cls, v: str) -> str:
+        return v if v in _VALID_LANGUAGES else "english"
 
 
 class SessionResponse(BaseModel):

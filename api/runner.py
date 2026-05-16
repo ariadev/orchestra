@@ -167,6 +167,8 @@ def _execute_graph(config: dict, session_id: str) -> bool:
     output_type: str = config.get("output_type", "general")
     if output_type not in _VALID_OUTPUT_TYPES:
         output_type = "general"
+    response_style: str = config.get("response_style", "normal")
+    language: str = config.get("language", "english")
 
     for a in agents_config:
         a.setdefault("model", "gpt-5.4")
@@ -177,6 +179,8 @@ def _execute_graph(config: dict, session_id: str) -> bool:
         "topic": topic,
         "agents_config": agents_config,
         "output_type": output_type,
+        "response_style": response_style,
+        "language": language,
         "framing": None,
         "responses": [],
         "current_round": 0,

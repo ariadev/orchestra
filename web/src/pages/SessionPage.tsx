@@ -123,6 +123,8 @@ export default function SessionPage(props: Props) {
   const sessionId = props.mode === 'live' ? props.sessionId : undefined
   const title = props.mode === 'replay' ? props.session.name || props.session.topic : props.config.topic
   const subtitle = props.mode === 'replay' && props.session.name ? props.session.topic : undefined
+  const language = props.mode === 'live' ? props.config.language : (props.session.config.language ?? 'english')
+  const dir = language === 'persian' ? 'rtl' : 'ltr'
 
   return (
     <div className="h-screen flex flex-col bg-[var(--c-bg)] overflow-hidden relative">
@@ -163,7 +165,7 @@ export default function SessionPage(props: Props) {
 
       {/* ── Event feed ─────────────────────────────────────── */}
       <div ref={feedRef} onScroll={handleScroll} className="flex-1 overflow-y-auto">
-        <div className="max-w-[680px] mx-auto px-5 py-5">
+        <div dir={dir} className="max-w-[680px] mx-auto px-5 py-5">
           {status === 'connecting' && events.length === 0 && (
             <p className="text-[12px] text-[var(--c-muted-2)] py-4">Connecting to session…</p>
           )}
@@ -320,7 +322,7 @@ function RoundStartBlock({ event }: { event: RoundStartEvent }) {
 
 function ThinkingBlock({ event }: { event: AgentThinkingEvent }) {
   return (
-    <div className="py-2 pl-3 border-l border-[var(--c-border)] mb-0.5">
+    <div className="py-2 ps-3 border-s border-[var(--c-border)] mb-0.5">
       <span className="text-[12px] text-[var(--c-muted-2)]">{event.agent}</span>
       <span className="text-[12px] text-[var(--c-muted)] mx-1.5">—</span>
       <span className="text-[12px] text-[var(--c-muted)]">thinking</span>
@@ -333,7 +335,7 @@ function ThinkingBlock({ event }: { event: AgentThinkingEvent }) {
 
 function AgentBlock({ event, collapsed }: { event: AgentResponseEvent; collapsed: boolean }) {
   return (
-    <div className={`pl-3 border-l-2 border-[var(--c-border)] mb-2 ${collapsed ? 'py-2' : 'py-4'}`}>
+    <div className={`ps-3 border-s-2 border-[var(--c-border)] mb-2 ${collapsed ? 'py-2' : 'py-4'}`}>
       <div className={`flex items-baseline gap-2 ${collapsed ? '' : 'mb-2.5'}`}>
         <span className="text-[13px] font-semibold text-[var(--c-fg)]">{event.agent}</span>
         <span className="text-[12px] text-[var(--c-secondary)]">{event.role}</span>
@@ -398,7 +400,7 @@ function ClarificationCard({ event, sessionId, allEvents }: ClarificationCardPro
   // Once the response has arrived, render a collapsed history record
   if (responseArrived) {
     return (
-      <div className="pl-3 border-l-2 border-[var(--c-border)] mb-2 py-2">
+      <div className="ps-3 border-s-2 border-[var(--c-border)] mb-2 py-2">
         <div className="flex items-baseline gap-2 mb-1">
           <span className="text-[12px] font-medium text-[var(--c-fg)]">{event.agent}</span>
           <span className="text-[10px] font-mono text-[var(--c-muted)]">? clarification</span>
@@ -490,7 +492,7 @@ function ClarificationCard({ event, sessionId, allEvents }: ClarificationCardPro
 
 function ExtractionBlock({ event }: { event: RoundExtractionEvent }) {
   return (
-    <div className="py-3 ml-3 mb-2">
+    <div className="py-3 ms-3 mb-2">
       <div className="text-[10px] text-[var(--c-muted)] font-mono mb-1.5">
         ⊛ round {event.round} — extraction
       </div>

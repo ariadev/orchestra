@@ -1,9 +1,20 @@
 import { useEffect, useRef, useState } from 'react'
 import { createSession } from '../lib/api'
 import { generatePersona, suggestAgents, type SuggestedAgent } from '../lib/ai'
-import type { AgentConfig, ModelId, OutputType, SessionConfig } from '../types'
+import type { AgentConfig, Language, ModelId, OutputType, ResponseStyle, SessionConfig } from '../types'
 import { SettingsMenu } from '../lib/settings'
 import {ArrowLeft, Network} from 'lucide-react'
+
+const RESPONSE_STYLES: Array<{ value: ResponseStyle; label: string; description: string }> = [
+  { value: 'normal', label: 'Normal', description: '3–5 paragraphs' },
+  { value: 'concise', label: 'Concise', description: '1–2 short paragraphs' },
+  { value: 'detailed', label: 'Detailed', description: '5–7 in-depth paragraphs' },
+]
+
+const LANGUAGES: Array<{ value: Language; label: string }> = [
+  { value: 'english', label: 'English' },
+  { value: 'persian', label: 'Persian' },
+]
 
 const OUTPUT_TYPES: Array<{ value: OutputType; label: string; description: string }> = [
   { value: 'general', label: 'General', description: 'Deliberation synthesis' },
@@ -48,6 +59,8 @@ export default function SetupPage({ onStart, onBack }: Props) {
   const [topic, setTopic] = useState('')
   const [agents, setAgents] = useState<AgentConfig[]>([])
   const [outputType, setOutputType] = useState<OutputType>('general')
+  const [responseStyle, setResponseStyle] = useState<ResponseStyle>('normal')
+  const [language, setLanguage] = useState<Language>('english')
   const [rounds, setRounds] = useState(3)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -219,6 +232,8 @@ export default function SetupPage({ onStart, onBack }: Props) {
         topic: topic.trim(),
         agents,
         output_type: outputType,
+        response_style: responseStyle,
+        language,
         discussion_rounds: rounds,
       }
       const sessionId = await createSession({
@@ -227,6 +242,8 @@ export default function SetupPage({ onStart, onBack }: Props) {
           name: a.name, role: a.role, persona: a.persona, model: a.model,
         })),
         output_type: config.output_type,
+        response_style: config.response_style,
+        language: config.language,
         discussion_rounds: config.discussion_rounds,
       })
       onStart(sessionId, config)
@@ -377,6 +394,45 @@ export default function SetupPage({ onStart, onBack }: Props) {
               >
                 <div className="font-medium">{ot.label}</div>
                 <div className="text-[11px] mt-0.5 text-[var(--c-muted-2)]">{ot.description}</div>
+              </button>
+            ))}
+          </div>
+        </section>
+
+        {/* ── Response style ────────────────────────────────── */}
+        <section className="mb-8">
+          <Label>Response style</Label>
+          <div className="grid grid-cols-3 gap-1.5">
+            {RESPONSE_STYLES.map(s => (
+              <button
+                key={s.value}
+                onClick={() => setResponseStyle(s.value)}
+                className={`text-left px-3 py-2.5 rounded border text-[12px] ${responseStyle === s.value
+                  ? 'border-[var(--c-muted-2)] bg-[var(--c-surface)] text-[var(--c-fg)]'
+                  : 'border-[var(--c-border)] text-[var(--c-secondary)]'
+                  }`}
+              >
+                <div className="font-medium">{s.label}</div>
+                <div className="text-[11px] mt-0.5 text-[var(--c-muted-2)]">{s.description}</div>
+              </button>
+            ))}
+          </div>
+        </section>
+
+        {/* ── Language ──────────────────────────────────────── */}
+        <section className="mb-8">
+          <Label>Language</Label>
+          <div className="grid grid-cols-2 gap-1.5">
+            {LANGUAGES.map(l => (
+              <button
+                key={l.value}
+                onClick={() => setLanguage(l.value)}
+                className={`px-3 py-2.5 rounded border text-[12px] font-medium ${language === l.value
+                  ? 'border-[var(--c-muted-2)] bg-[var(--c-surface)] text-[var(--c-fg)]'
+                  : 'border-[var(--c-border)] text-[var(--c-secondary)]'
+                  }`}
+              >
+                {l.label}
               </button>
             ))}
           </div>

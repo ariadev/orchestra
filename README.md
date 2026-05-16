@@ -64,6 +64,10 @@ flowchart TD
 
 - **Multiple output types** — Choose the format that fits your goal: a written piece, a technical report, a product spec, a strategic plan, a decision brief, or a general summary. The synthesis step is tailored to each format.
 
+- **Response style** — Control verbosity across all agents at once. *Normal* produces 3–5 paragraphs per turn, *concise* trims to 1–2, and *detailed* expands to 5–7 for deeper analysis.
+
+- **Language and RTL support** — Select the output language for the session. Agents, round summaries, and the final synthesis all respond in the chosen language. The session interface switches to right-to-left layout automatically when Persian is selected.
+
 - **Real-time streaming** — Watch the session unfold live. Every event — framing, each agent's response, round summaries, synthesis — streams to the interface as it happens.
 
 - **Session history** — Completed sessions are saved and can be replayed in full at any time. Export the final synthesis as Markdown or PDF.

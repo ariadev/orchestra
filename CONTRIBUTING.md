@@ -29,6 +29,8 @@ All graph state is held in `DiscussionState`, a `TypedDict`. Every node reads fr
 | Field | Purpose |
 |---|---|
 | `topic`, `agents_config`, `discussion_rounds`, `output_type` | Session inputs, set once at start |
+| `response_style` | Agent verbosity: `normal` (3–5 paragraphs), `concise` (1–2), `detailed` (5–7) |
+| `language` | Output language for all non-facilitator nodes: `english` or `persian` |
 | `framing` | Facilitator output: definition + key questions |
 | `responses` | Append-only list of every agent response across all rounds |
 | `current_round` | Which round is active |
@@ -150,6 +152,8 @@ web/src/
 
 The frontend uses no state management library — component state and props carry everything. `SessionPage` manages a `useState` array of events and appends to it as SSE frames arrive. Event rendering is a `switch` on `event.type`.
 
+`SessionPage` derives the text direction from `config.language` and sets `dir="rtl"` on the feed container for Persian. All layout classes inside the feed must use CSS logical properties (`border-s`, `ps-*`, `ms-*`) rather than physical ones (`border-l`, `pl-*`, `ml-*`) so they flip correctly.
+
 ---
 
 ## Development setup
@@ -195,6 +199,19 @@ cd web && npm run dev
 1. Add the string to `_VALID_OUTPUT_TYPES` in `runner.py` and to `AVAILABLE_OUTPUT_TYPES` in `api/schemas.py`.
 2. Add a system prompt branch in `nodes/synthesis.py`.
 3. Expose it in the frontend `SetupPage` select options.
+
+## Adding a new response style
+
+1. Add the key and its length instruction to `_STYLE_INSTRUCTIONS` in `nodes/agents.py`.
+2. Add it to `_VALID_STYLES` in `api/schemas.py`.
+3. Add it to the `RESPONSE_STYLES` array in `web/src/pages/SetupPage.tsx` and the `ResponseStyle` union in `web/src/types.ts`.
+
+## Adding a new language
+
+1. Add the key and display label to `_LANGUAGE_INSTRUCTIONS` in `nodes/agents.py`, `_LANGUAGE_LABELS` in `nodes/synthesis.py`, and `_LANGUAGE_LABELS` in `nodes/extractor.py`.
+2. Add it to `_VALID_LANGUAGES` in `api/schemas.py`.
+3. Add it to the `LANGUAGES` array in `web/src/pages/SetupPage.tsx` and the `Language` union in `web/src/types.ts`.
+4. If the language is RTL, the session page layout handles it automatically via `dir="rtl"` — no extra frontend work is needed. Use CSS logical properties (`padding-inline-start`, `border-inline-start`, `margin-inline-start`, `text-align: start`) rather than their physical equivalents anywhere in `.prose-session` or `SessionPage` component classes.
 
 ## Adding a new event type
 

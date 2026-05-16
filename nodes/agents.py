@@ -40,6 +40,19 @@ from state import (
     RoundSummary,
 )
 
+# ── Style / language instructions ─────────────────────────────────────────────
+
+_STYLE_INSTRUCTIONS: dict[str, str] = {
+    "normal":   "Limit your response to 3–5 focused paragraphs.",
+    "concise":  "Keep your response to 1–2 short, direct paragraphs. Be brief and skip elaboration.",
+    "detailed": "Write 5–7 thorough paragraphs. Develop each point with full evidence and nuance.",
+}
+
+_LANGUAGE_INSTRUCTIONS: dict[str, str] = {
+    "english": "Write in English.",
+    "persian": "Write in Persian (Farsi).",
+}
+
 # ── System prompt ──────────────────────────────────────────────────────────────
 
 _SYSTEM_TMPL = """\
@@ -51,8 +64,8 @@ Your contribution style:
 - Be specific and concrete. Avoid platitudes.
 - Ground every claim in your role's domain expertise.
 - Build on or respectfully challenge what others have said — don't just repeat.
-- Limit your response to 3–5 focused paragraphs.
-- Write in English.
+- {style_instruction}
+- {language_instruction}
 
 Clarification policy:
 - You may request ONE clarification per turn, but only when ambiguity is critical \
@@ -215,11 +228,15 @@ def agent_decide_node(state: DiscussionState) -> dict:
     agent_positions_block = _build_agent_positions(state["responses"], agent_cfg["name"])
     prior_rounds_block = _build_prior_rounds(state["round_summaries"])
 
+    style = state.get("response_style", "normal")
+    language = state.get("language", "english")
     system_msg = SystemMessage(
         content=_SYSTEM_TMPL.format(
             name=agent_cfg["name"],
             role=agent_cfg["role"],
             persona=agent_cfg["persona"],
+            style_instruction=_STYLE_INSTRUCTIONS.get(style, _STYLE_INSTRUCTIONS["normal"]),
+            language_instruction=_LANGUAGE_INSTRUCTIONS.get(language, _LANGUAGE_INSTRUCTIONS["english"]),
         )
     )
     human_msg = HumanMessage(
@@ -245,6 +262,7 @@ def agent_decide_node(state: DiscussionState) -> dict:
     tokens = (getattr(result, "usage_metadata", None) or {}).get("total_tokens", 0)
 
     decision = _parse_decision(raw)
+
 
     update: dict = {}
     if is_first_agent:
@@ -402,11 +420,15 @@ def _finalize_with_clarification(
     agent_positions_block = _build_agent_positions(state["responses"], agent_cfg["name"])
     prior_rounds_block = _build_prior_rounds(state["round_summaries"])
 
+    style = state.get("response_style", "normal")
+    language = state.get("language", "english")
     system_msg = SystemMessage(
         content=_SYSTEM_TMPL.format(
             name=agent_cfg["name"],
             role=agent_cfg["role"],
             persona=agent_cfg["persona"],
+            style_instruction=_STYLE_INSTRUCTIONS.get(style, _STYLE_INSTRUCTIONS["normal"]),
+            language_instruction=_LANGUAGE_INSTRUCTIONS.get(language, _LANGUAGE_INSTRUCTIONS["english"]),
         )
     )
     human_msg = HumanMessage(

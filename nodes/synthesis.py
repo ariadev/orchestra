@@ -145,9 +145,17 @@ _SYSTEM_BY_TYPE = {
     "general":          _SYSTEM_GENERAL,
 }
 
+_LANGUAGE_LABELS: dict[str, str] = {
+    "english": "English",
+    "persian": "Persian (Farsi)",
+}
+
 _HUMAN_TMPL = """\
 ## Output type
 {output_type}
+
+## Output language
+Write the entire deliverable in {language_label}.
 
 ## Topic definition
 {definition}
@@ -185,12 +193,16 @@ def synthesis_node(state: DiscussionState) -> dict:
         or "(No unresolved items.)"
     )
 
+    language = state.get("language", "english")
+    language_label = _LANGUAGE_LABELS.get(language, "English")
+
     llm = get_synthesis_llm()
     messages = [
         SystemMessage(content=system_prompt),
         HumanMessage(
             content=_HUMAN_TMPL.format(
                 output_type=output_type,
+                language_label=language_label,
                 definition=framing["definition"],
                 questions=questions_block,
                 decision_log_block=decision_log_block,

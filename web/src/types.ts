@@ -8,6 +8,10 @@ export type OutputType =
   | 'strategy'
   | 'decision_brief'
 
+export type ResponseStyle = 'normal' | 'concise' | 'detailed'
+
+export type Language = 'english' | 'persian'
+
 export interface AgentConfig {
   id: string
   name: string
@@ -21,6 +25,8 @@ export interface SessionConfig {
   agents: AgentConfig[]
   discussion_rounds: number
   output_type: OutputType
+  response_style: ResponseStyle
+  language: Language
 }
 
 // ── Events ───────────────────────────────────────────────────────────────────
@@ -177,6 +183,8 @@ export interface SavedSession extends SavedSessionSummary {
     agents: Array<{ name: string; role: string; persona: string; model: string }>
     output_type: string
     discussion_rounds: number
+    response_style?: string
+    language?: string
   }
   events: SessionEvent[]
 }

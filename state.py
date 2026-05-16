@@ -61,6 +61,8 @@ class DiscussionState(TypedDict):
     topic: str
     agents_config: List[AgentConfig]
     output_type: str  # user-selected mode; overrides facilitator auto-detection
+    response_style: str   # normal | concise | detailed
+    language: str         # english | persian
     framing: Optional[FacilitatorOutput]
     responses: Annotated[List[AgentResponse], operator.add]
     current_round: int
