@@ -113,7 +113,7 @@ export default function HomePage({ onNew, onOpen }: Props) {
               const isDeleting = deleting === session.id
 
               return (
-                <div key={session.id} className="flex items-start gap-3 px-5 py-4">
+                <div dir={session.language === "persian" ? "rtl" : "ltr"} key={session.id} className="flex items-start gap-3 px-5 py-4">
                   {/* Status dot */}
                   <div className="shrink-0 mt-[5px]">
                     <div className={`w-1.5 h-1.5 rounded-full ${session.status === 'done' ? 'bg-[var(--c-muted-2)]' : 'bg-[var(--c-muted)]'}`} />

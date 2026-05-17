@@ -70,6 +70,7 @@ async def list_sessions() -> list[dict]:
             "topic": d["topic"],
             "status": d["status"],
             "created_at": d["created_at"],
+            "language": cfg.get("language"),
             "agent_count": len(cfg.get("agents", [])),
             "discussion_rounds": cfg.get("discussion_rounds", 0),
             "output_type": cfg.get("output_type", "general"),

@@ -176,6 +176,7 @@ export interface SavedSessionSummary {
   agent_count: number
   discussion_rounds: number
   output_type: string
+  language?: string
 }
 
 export interface SavedSession extends SavedSessionSummary {
