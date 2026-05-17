@@ -3,7 +3,7 @@ import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { streamSession, submitClarification } from '../lib/api'
 import { SettingsMenu } from '../lib/settings'
-import { ArrowLeft, Check, Copy, Download, Eye, EyeOff, Send } from 'lucide-react'
+import { ArrowLeft, Check, Copy, Download, Eye, EyeOff, Send, X } from 'lucide-react'
 import html2pdf from 'html2pdf.js'
 import type {
   AgentResponseEvent,
@@ -33,6 +33,16 @@ const STATUS_TEXT: Record<SessionStatus, string> = {
   error: 'error',
 }
 
+const STATUS_COLORS: Record<SessionStatus, string> = {
+  connecting: 'text-[var(--c-muted-2)]',
+  framing: 'text-[var(--c-muted)]',
+  running: 'text-[var(--c-fg)]',
+  awaiting_clarification: 'text-[var(--c-warn)]',
+  synthesizing: 'text-[var(--c-fg)]',
+  done: 'text-[var(--c-secondary)]',
+  error: 'text-[var(--c-error)]',
+}
+
 type Props =
   | { mode: 'live'; sessionId: string; config: SessionConfig; onBack: () => void }
   | { mode: 'replay'; session: SavedSession; onBack: () => void }
@@ -43,6 +53,7 @@ export default function SessionPage(props: Props) {
     props.mode === 'replay' ? 'done' : 'connecting',
   )
   const [agentsCollapsed, setAgentsCollapsed] = useState(false)
+  const [topicDialogOpen, setTopicDialogOpen] = useState(false)
   const feedRef = useRef<HTMLDivElement>(null)
   const atBottomRef = useRef(true)
   // Tracks discussion_rounds from session_start so the event handler (a closure)
@@ -143,20 +154,17 @@ export default function SessionPage(props: Props) {
             {title}
           </span>
           {subtitle && (
-            <span className="text-[11px] text-[var(--c-muted-2)] truncate block mt-0.5 leading-none">
+            <button
+              title="Click to see full topic"
+              onClick={() => setTopicDialogOpen(true)}
+              className="text-[11px] text-[var(--c-muted-2)] truncate w-full max-w-[360px] block mt-0.5 leading-none text-left hover:text-[var(--c-secondary)] cursor-pointer transition-colors"
+            >
               {subtitle}
-            </span>
+            </button>
           )}
         </div>
         <div className="flex items-center gap-3 shrink-0">
-          <span
-            className={`text-[11px] font-mono ${
-              status === 'done' ? 'text-[var(--c-secondary)]'
-              : status === 'error' ? 'text-[var(--c-secondary)]'
-              : status === 'awaiting_clarification' ? 'text-[var(--c-fg)]'
-              : 'text-[var(--c-muted-2)]'
-            }`}
-          >
+          <span className={`text-[11px] font-mono ${STATUS_COLORS[status]}`}>
             {STATUS_TEXT[status]}
           </span>
           <SettingsMenu />
@@ -196,6 +204,11 @@ export default function SessionPage(props: Props) {
         </div>
       </div>
 
+      {/* ── Topic dialog ───────────────────────────────────── */}
+      {subtitle && topicDialogOpen && (
+        <TopicDialog topic={subtitle} dir={dir} onClose={() => setTopicDialogOpen(false)} />
+      )}
+
       {/* ── Floating collapse toggle ────────────────────────── */}
       <div className="absolute bottom-5 left-0 right-0 flex justify-center pointer-events-none">
         <button
@@ -207,6 +220,37 @@ export default function SessionPage(props: Props) {
             : <><EyeOff size={13} className="shrink-0" /><span>collapse responses</span></>
           }
         </button>
+      </div>
+    </div>
+  )
+}
+
+// ── Topic dialog ────────────────────────────────────────────────────────────
+
+function TopicDialog({ topic, onClose, dir }: { topic: string; dir: string, onClose: () => void }) {
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center"
+      dir={dir}
+      onClick={onClose}
+    >
+      <div className="absolute inset-0 bg-black/50" />
+      <div
+        className="relative z-10 max-w-xl w-full mx-4 bg-[var(--c-surface)] border border-[var(--c-border)] rounded-lg px-5 py-4 shadow-xl"
+        onClick={e => e.stopPropagation()}
+      >
+        <div className="flex items-start justify-between gap-4 mb-3">
+          <span className="text-[10px] uppercase tracking-widest text-[var(--c-muted)]">
+            Discussion topic
+          </span>
+          <button
+            onClick={onClose}
+            className="text-[var(--c-muted)] hover:text-[var(--c-secondary)] transition-colors shrink-0 -mt-0.5"
+          >
+            <X size={14} />
+          </button>
+        </div>
+        <p className="text-[13px] text-[var(--c-body)] leading-relaxed">{topic}</p>
       </div>
     </div>
   )
