@@ -78,6 +78,8 @@ flowchart TD
 
 **Requirements:** Python 3.12+, Node.js, an OpenAI API key
 
+### macOS / Linux
+
 ```bash
 # First-time setup
 ./orchestra --setup
@@ -87,6 +89,22 @@ $EDITOR .env
 
 # Launch
 ./orchestra
+```
+
+### Windows (PowerShell)
+
+```powershell
+# Allow local scripts to run (one-time, if not already set)
+Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+
+# First-time setup
+.\orchestra.ps1 -Setup
+
+# Add your OpenAI API key to .env
+notepad .env
+
+# Launch
+.\orchestra.ps1
 ```
 
 The API runs on `http://localhost:7890` and the web interface opens at `http://localhost:3000`.
