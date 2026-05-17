@@ -185,6 +185,8 @@ export default function SessionPage(props: Props) {
               collapsed={agentsCollapsed}
               sessionId={sessionId}
               allEvents={events}
+              dir={dir}
+              title={title}
             />
           ))}
 
@@ -263,9 +265,11 @@ interface EventBlockProps {
   collapsed: boolean
   sessionId?: string
   allEvents: SessionEvent[]
+  dir: string
+  title: string
 }
 
-function EventBlock({ event, collapsed, sessionId, allEvents }: EventBlockProps) {
+function EventBlock({ event, collapsed, sessionId, allEvents, dir, title }: EventBlockProps) {
   switch (event.type) {
     case 'session_start':         return <SessionStartBlock event={event} />
     case 'facilitator_framing':   return <FramingBlock event={event} />
@@ -283,7 +287,7 @@ function EventBlock({ event, collapsed, sessionId, allEvents }: EventBlockProps)
       />
     )
     case 'clarification_answer':  return null  // shown as part of ClarificationCard history
-    case 'synthesis':             return <SynthesisBlock event={event} />
+    case 'synthesis':             return <SynthesisBlock event={event} dir={dir} title={title} />
     case 'session_end':           return <SessionEndBlock event={event} />
     case 'error':                 return <ErrorBlock message={event.message} />
     default:                      return null
@@ -607,7 +611,7 @@ function SynthesisSkeleton() {
   )
 }
 
-function SynthesisBlock({ event }: { event: SynthesisEvent }) {
+function SynthesisBlock({ event, dir, title }: { event: SynthesisEvent; dir: string; title: string }) {
   const [copied, setCopied] = useState(false)
   const deliverableRef = useRef<HTMLDivElement>(null)
 
@@ -620,15 +624,19 @@ function SynthesisBlock({ event }: { event: SynthesisEvent }) {
 
   function handleDownloadPdf() {
     if (!deliverableRef.current) return
-    const filename = `synthesis-${Date.now()}.pdf`
+    const slug = title.trim().replace(/[^a-zA-Z0-9؀-ۿ\s-]/g, '').replace(/\s+/g, '-').slice(0, 80)
+    const filename = `${slug || 'synthesis'}.pdf`
+    const clone = deliverableRef.current.cloneNode(true) as HTMLElement
+    clone.setAttribute('dir', dir)
     html2pdf()
       .set({
         margin: [12, 14, 12, 14],
         filename,
         html2canvas: { scale: 2, useCORS: true },
         jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+        pagebreak: { mode: ['avoid-all', 'css'] },
       })
-      .from(deliverableRef.current)
+      .from(clone)
       .save()
   }
 
