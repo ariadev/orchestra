@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createSession } from '../lib/api'
-import { generatePersona, suggestAgents, type SuggestedAgent } from '../lib/ai'
+import { generatePersona, suggestAgents, useProvider, type SuggestedAgent } from '../lib/ai'
 import type { AgentConfig, Language, ModelId, OutputType, ResponseStyle, SessionConfig } from '../types'
 import { SettingsMenu } from '../lib/settings'
 import {ArrowLeft, Network} from 'lucide-react'
@@ -56,6 +56,7 @@ interface Props {
 }
 
 export default function SetupPage({ onStart, onBack }: Props) {
+  const provider = useProvider()
   const [topic, setTopic] = useState('')
   const [agents, setAgents] = useState<AgentConfig[]>([])
   const [outputType, setOutputType] = useState<OutputType>('general')
@@ -342,7 +343,7 @@ export default function SetupPage({ onStart, onBack }: Props) {
                     <span className="text-[13px] text-[var(--c-secondary)]">{agent.role}</span>
                   </div>
                   <div className="flex items-center gap-3 shrink-0">
-                    <span className="text-[11px] text-[var(--c-muted-2)] font-mono">{agent.model}</span>
+                    <span className="text-[11px] text-[var(--c-muted-2)] font-mono">{provider === 'codex' ? 'Codex default' : agent.model}</span>
                     <button onClick={() => openEdit(agent)} className="text-[11px] text-[var(--c-muted-2)]">
                       edit
                     </button>
@@ -600,6 +601,7 @@ function AgentForm({
   onSubmit,
   onCancel,
 }: AgentFormProps) {
+  const provider = useProvider()
   const inputCls =
     'w-full bg-transparent border border-[var(--c-border)] rounded px-2.5 py-1.5 text-[13px] text-[var(--c-fg)] focus:border-[var(--c-muted)]'
 
@@ -674,7 +676,7 @@ function AgentForm({
         {/* Model */}
         <div>
           <label className="block text-[11px] text-[var(--c-secondary)] mb-1">Model</label>
-          <select
+          {provider === 'codex' ? <span className="text-[13px]">Codex default</span> : <select
             value={form.model}
             onChange={e => onModelChange(e.target.value as ModelId)}
             className="bg-[var(--c-bg)] border border-[var(--c-border)] rounded px-2.5 py-1.5 text-[13px] text-[var(--c-fg)] focus:border-[var(--c-muted)] cursor-pointer"
@@ -682,7 +684,7 @@ function AgentForm({
             {MODELS.map(m => (
               <option key={m.value} value={m.value}>{m.label}</option>
             ))}
-          </select>
+          </select>}
         </div>
       </div>
 

@@ -12,6 +12,7 @@ from langgraph.types import Command
 
 import events as ev_module
 from graph import build_graph
+from codex_provider import CodexChat
 from state import DiscussionState
 from api import db
 
@@ -171,11 +172,15 @@ def _execute_graph(config: dict, session_id: str) -> bool:
     language: str = config.get("language", "english")
 
     for a in agents_config:
-        a.setdefault("model", "gpt-5.4")
+        if config.get("provider") == "codex":
+            a["model"] = CodexChat.model_name
+        else:
+            a.setdefault("model", "gpt-5.4")
 
     ev_module.session_start(topic, agents_config, discussion_rounds)
 
     initial_state: DiscussionState = {
+        "provider": config.get("provider", "openai"),
         "topic": topic,
         "agents_config": agents_config,
         "output_type": output_type,

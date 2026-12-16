@@ -9,7 +9,7 @@ import json
 from langchain_core.messages import SystemMessage, HumanMessage
 
 import events
-from models import SYNTHESIS_MODEL, get_synthesis_llm
+from models import get_synthesis_llm
 from state import DiscussionState, SynthesisOutput
 
 # ------------------------------------------------------------------
@@ -196,7 +196,7 @@ def synthesis_node(state: DiscussionState) -> dict:
     language = state.get("language", "english")
     language_label = _LANGUAGE_LABELS.get(language, "English")
 
-    llm = get_synthesis_llm()
+    llm = get_synthesis_llm(state.get("provider", "openai"))
     messages = [
         SystemMessage(content=system_prompt),
         HumanMessage(
@@ -219,7 +219,7 @@ def synthesis_node(state: DiscussionState) -> dict:
     tokens = (getattr(result, "usage_metadata", None) or {}).get("total_tokens", 0)
     output: SynthesisOutput = _parse(raw, output_type)
 
-    events.synthesis(output, SYNTHESIS_MODEL, tokens)
+    events.synthesis(output, llm.model_name, tokens)
     events.session_end(state["current_round"])
 
     return {"synthesis": output}
@@ -259,5 +259,4 @@ def _build_transcript(responses: list) -> str:
             lines.append(f"\n=== Round {current_r} ===\n")
         lines.append(f"[{r['agent_name']} — {r['role']}]\n{r['content']}\n")
     return "\n".join(lines).strip()
-
 

@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react'
 import type { ModelId } from '../types'
 
 const API_BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? ''
@@ -54,6 +55,20 @@ export function getProvider(): Provider {
 
 export function saveProvider(provider: Provider) {
   localStorage.setItem('ai-provider', provider)
+  window.dispatchEvent(new Event('providerchange'))
+}
+
+function subscribeProvider(update: () => void) {
+  window.addEventListener('storage', update)
+  window.addEventListener('providerchange', update)
+  return () => {
+    window.removeEventListener('storage', update)
+    window.removeEventListener('providerchange', update)
+  }
+}
+
+export function useProvider() {
+  return useSyncExternalStore(subscribeProvider, getProvider)
 }
 
 export interface CodexStatus {

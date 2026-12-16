@@ -24,7 +24,7 @@ if ($Setup) {
     $envExample = Join-Path $ScriptDir '.env.example'
     if (-not (Test-Path $envFile)) {
         Copy-Item $envExample $envFile
-        warn ".env created from .env.example — add your OPENAI_API_KEY"
+        warn ".env created from .env.example — choose Codex in Settings or add OPENAI_API_KEY"
     } else {
         ok ".env exists"
     }
@@ -67,12 +67,6 @@ if (Test-Path $envFile) {
             [System.Environment]::SetEnvironmentVariable($name, $value, 'Process')
         }
     }
-}
-
-if (-not $env:OPENAI_API_KEY) {
-    err "OPENAI_API_KEY is not set."
-    err "Add it to $envFile or set it in your environment."
-    $fail = $true
 }
 
 if (-not (Test-Path $VenvPython)) {

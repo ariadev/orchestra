@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Settings, Sun, Moon, Monitor } from 'lucide-react'
-import { getCodexStatus, getProvider, saveProvider, type CodexStatus, type Provider } from './ai'
+import { getCodexStatus, useProvider, saveProvider, type CodexStatus } from './ai'
 import { useTheme, type Theme } from './theme'
 
 const NEXT_THEME: Record<Theme, Theme> = { system: 'light', light: 'dark', dark: 'system' }
@@ -58,7 +58,7 @@ export function SettingsMenu() {
 }
 
 function ProviderSettings() {
-  const [provider, setProvider] = useState(getProvider)
+  const provider = useProvider()
   const [status, setStatus] = useState<CodexStatus | null>(null)
   const [error, setError] = useState('')
 
@@ -70,11 +70,6 @@ function ProviderSettings() {
     return () => controller.abort()
   }, [])
 
-  function select(next: Provider) {
-    saveProvider(next)
-    setProvider(next)
-  }
-
   return (
     <fieldset className="mx-4 my-2 text-[12px] text-[var(--c-secondary)] whitespace-normal">
       <legend>AI provider for new sessions</legend>
@@ -82,8 +77,8 @@ function ProviderSettings() {
         {(['openai', 'codex'] as const).map(value => (
           <label key={value} className="flex items-center gap-1">
             <input type="radio" name="ai-provider" checked={provider === value}
-              disabled={value === 'codex' && !status?.available} onChange={() => select(value)} />
-            {value === 'openai' ? 'OpenAI' : 'Codex'}
+              disabled={value === 'codex' && !status?.available} onChange={() => saveProvider(value)} />
+            {value === 'openai' ? 'OpenAI API key' : 'Codex'}
           </label>
         ))}
       </div>
@@ -91,7 +86,7 @@ function ProviderSettings() {
         {error || (status ? `Codex ${status.available ? 'available' : 'unavailable'}. ${status.detail}` : 'Checking Codex…')}
       </p>
       {provider === 'codex' && (
-        <p className="mt-1 text-[11px]">Codex uses gpt-5.4-mini instead of gpt-5.4-nano.</p>
+        <p className="mt-1 text-[11px]">All roles use the Codex default model.</p>
       )}
     </fieldset>
   )

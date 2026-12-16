@@ -76,7 +76,16 @@ flowchart TD
 
 ## Quick start
 
-**Requirements:** Python 3.12+, Node.js, an OpenAI API key
+**Requirements:** Python 3.12+, Node.js, and either an OpenAI API key or a recent Codex CLI.
+
+**Use existing Codex credits:** Run `codex login status` as the user running Orchestra.
+If needed, run `codex login` and sign in with ChatGPT. Start Orchestra without an API key,
+then choose **Settings → Codex**. This browser remembers the selection for suggestions,
+personas and new discussions. Running discussions keep their original provider.
+Codex uses the account’s default model for all roles and local session titles. It never falls back
+to API billing. Credentials stay with the CLI, which must be on the server’s `PATH`.
+Keep this unauthenticated service private: anyone with API access can spend the server account’s credits.
+For a separate frontend origin, set `ORCHESTRA_WEB_ORIGINS` to a comma-separated list of trusted origins.
 
 ### macOS / Linux
 
@@ -84,7 +93,7 @@ flowchart TD
 # First-time setup
 ./orchestra --setup
 
-# Add your OpenAI API key to .env
+# API key mode only: add your OpenAI API key to .env
 $EDITOR .env
 
 # Launch
@@ -100,7 +109,7 @@ Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
 # First-time setup
 .\orchestra.ps1 -Setup
 
-# Add your OpenAI API key to .env
+# API key mode only: add your OpenAI API key to .env
 notepad .env
 
 # Launch

@@ -1,4 +1,4 @@
-from typing import TypedDict, List, Optional, Annotated
+from typing import Literal, TypedDict, List, Optional, Annotated
 import operator
 
 
@@ -57,7 +57,11 @@ class ClarificationRecord(TypedDict):
     round: int
 
 
+Provider = Literal["openai", "codex"]
+
+
 class DiscussionState(TypedDict):
+    provider: Provider
     topic: str
     agents_config: List[AgentConfig]
     output_type: str  # user-selected mode; overrides facilitator auto-detection

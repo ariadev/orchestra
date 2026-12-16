@@ -256,7 +256,7 @@ def agent_decide_node(state: DiscussionState) -> dict:
     )
 
     model = agent_cfg.get("model", "gpt-5.4")
-    llm = get_llm(model, temperature=0.8)
+    llm = get_llm(model, temperature=0.8, provider=state.get("provider", "openai"))
     result = llm.invoke([system_msg, human_msg])
     raw = result.content
     tokens = (getattr(result, "usage_metadata", None) or {}).get("total_tokens", 0)
@@ -451,7 +451,7 @@ def _finalize_with_clarification(
     )
 
     model = agent_cfg.get("model", "gpt-5.4")
-    llm = get_llm(model, temperature=0.8)
+    llm = get_llm(model, temperature=0.8, provider=state.get("provider", "openai"))
     result = llm.invoke([system_msg, human_msg])
     content = result.content
     tokens = (getattr(result, "usage_metadata", None) or {}).get("total_tokens", 0)

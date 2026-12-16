@@ -33,7 +33,8 @@ async def save_session(
     status: str,
     created_at: str,
 ) -> None:
-    name = await _generate_name(topic)
+    # Never bill the API key for a Codex session.
+    name = _fallback_name(topic) if config.get("provider") == "codex" else await _generate_name(topic)
     events = []
     for raw in raw_events:
         try:

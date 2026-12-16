@@ -1,15 +1,21 @@
 from __future__ import annotations
+import os
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 
 from api.schemas import SessionRequest, SessionResponse, ClarifyRequest
 from api import runner, db
+from api.routers.ai import require_codex
 
 router = APIRouter(prefix="/sessions", tags=["sessions"])
 
 
 @router.post("", response_model=SessionResponse, status_code=202)
 async def create_session(req: SessionRequest) -> SessionResponse:
+    if req.provider == "codex":
+        await require_codex()
+    elif not os.getenv("OPENAI_API_KEY"):
+        raise HTTPException(status_code=503, detail="Choose Codex in Settings or configure OPENAI_API_KEY.")
     config = req.model_dump()
     session_id, _ = runner.create_session()
     await runner.start_session(session_id, config)

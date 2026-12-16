@@ -5,7 +5,7 @@ import json
 from langchain_core.messages import SystemMessage, HumanMessage
 
 import events
-from models import FACILITATOR_MODEL, get_facilitator_llm
+from models import get_facilitator_llm
 from state import DiscussionState
 
 _SYSTEM = """\
@@ -44,7 +44,7 @@ Output schema:
 
 
 def facilitator_node(state: DiscussionState) -> dict:
-    llm = get_facilitator_llm()
+    llm = get_facilitator_llm(state.get("provider", "openai"))
 
     messages = [
         SystemMessage(content=_SYSTEM),
@@ -61,7 +61,7 @@ def facilitator_node(state: DiscussionState) -> dict:
         framing["output_type"] = state["output_type"]
 
     events.facilitator_framing(
-        framing["definition"], framing["questions"], framing["output_type"], FACILITATOR_MODEL, tokens
+        framing["definition"], framing["questions"], framing["output_type"], llm.model_name, tokens
     )
 
     return {"framing": framing}

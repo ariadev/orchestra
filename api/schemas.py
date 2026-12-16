@@ -1,4 +1,5 @@
 from __future__ import annotations
+from state import Provider
 from pydantic import BaseModel, field_validator
 
 _VALID_MODELS = {"gpt-5.4", "gpt-5.4-mini", "gpt-5.4-nano"}
@@ -33,6 +34,7 @@ class AgentConfig(BaseModel):
 
 
 class SessionRequest(BaseModel):
+    provider: Provider = "openai"
     topic: str
     agents: list[AgentConfig]
     discussion_rounds: int = 3

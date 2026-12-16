@@ -1,20 +1,41 @@
 from __future__ import annotations
+import asyncio
 import json
 import os
 
 import httpx
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
+from langchain_core.messages import convert_to_messages
+
+from codex_provider import CodexChat, CodexError, check_login
+from state import Provider
 
 router = APIRouter(prefix="/ai", tags=["ai"])
 
 
+@router.get("/codex-status")
+def codex_status() -> dict:
+    try:
+        check_login()
+    except CodexError as exc:
+        return {"available": False, "detail": str(exc)}
+    return {"available": True, "detail": "Uses the server’s ChatGPT login and Codex credits."}
+
+
+async def require_codex() -> None:
+    try:
+        await asyncio.to_thread(check_login)
+    except CodexError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
 class SuggestRequest(BaseModel):
+    provider: Provider = "openai"
     topic: str
 
 
-class PersonaRequest(BaseModel):
-    topic: str
+class PersonaRequest(SuggestRequest):
     role: str
 
 
@@ -35,12 +56,22 @@ class PersonaResponse(BaseModel):
 async def _chat(
     messages: list[dict],
     *,
+    provider: Provider,
     model: str = "gpt-5.4-nano",
     response_format: dict | None = None,
 ) -> str:
+    if provider == "codex":
+        await require_codex()
+        schema = response_format["json_schema"]["schema"] if response_format else None
+        try:
+            reply = await asyncio.to_thread(CodexChat().invoke, convert_to_messages(messages), schema)
+        except CodexError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+        return reply.content
+
     api_key = os.environ.get("OPENAI_API_KEY", "")
     if not api_key:
-        raise HTTPException(status_code=503, detail="OPENAI_API_KEY is not configured")
+        raise HTTPException(status_code=503, detail="Choose Codex in Settings or configure OPENAI_API_KEY.")
 
     payload: dict = {"model": model, "messages": messages, "temperature": 0.7}
     if response_format:
@@ -70,6 +101,7 @@ async def _chat(
 @router.post("/suggest-agents", response_model=SuggestResponse)
 async def suggest_agents(req: SuggestRequest) -> SuggestResponse:
     content = await _chat(
+        provider=req.provider,
         messages=[
             {
                 "role": "system",
@@ -124,6 +156,7 @@ async def suggest_agents(req: SuggestRequest) -> SuggestResponse:
 @router.post("/generate-persona", response_model=PersonaResponse)
 async def generate_persona(req: PersonaRequest) -> PersonaResponse:
     content = await _chat(
+        provider=req.provider,
         messages=[
             {
                 "role": "system",
