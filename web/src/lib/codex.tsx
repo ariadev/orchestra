@@ -11,7 +11,7 @@ function readDefaults(): CodexChoice {
 }
 
 function modelFor(models: CodexModel[], choice: CodexChoice) {
-  return models.find(m => m.id === choice.codex_model) ?? models.find(m => m.is_default)
+  return models.find(m => m.id === choice.codex_model) ?? models.find(m => m.is_default) ?? models[0]
 }
 
 // Preserve null inheritance on the wire. A removed model invalidates its effort too.

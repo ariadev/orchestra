@@ -91,7 +91,7 @@ export default function SetupPage({ onStart, onBack }: Props) {
   // ── Suggestion ───────────────────────────────────────────────────────────
 
   async function triggerSuggestion(topicText: string) {
-    if (!ready || suggestionState !== 'idle') return
+    if (!ready || suggestionState === 'loading' || suggestionState === 'ready') return
     setSuggestionState('loading')
     setSuggestionError(null)
 
@@ -100,6 +100,7 @@ export default function SetupPage({ onStart, onBack }: Props) {
 
     try {
       const result = await suggestAgents(topicText, ctrl.signal, defaults)
+      if (ctrl.signal.aborted) return
       if (result.length === 0) { setSuggestionState('dismissed'); return }
       setSuggestedAgents(result)
       setSuggestionState('ready')
@@ -172,13 +173,17 @@ export default function SetupPage({ onStart, onBack }: Props) {
     setForm(f => ({ ...f, persona: value }))
   }
 
-  // Cleanup on unmount
+  // Suggestions and generated personas belong to the provider that started them.
   useEffect(() => {
+    setSuggestedAgents([])
+    setSuggestionState('idle')
+    setSuggestionError(null)
+    setIsGeneratingPersona(false)
     return () => {
       personaAbortRef.current?.abort()
       suggestionAbortRef.current?.abort()
     }
-  }, [])
+  }, [provider])
 
   // ── Agent form ───────────────────────────────────────────────────────────
 
@@ -369,6 +374,12 @@ export default function SetupPage({ onStart, onBack }: Props) {
           {agents.length === 0 && !showForm && suggestionState !== 'loading' && suggestionState !== 'ready' && (
             <div className="border border-dashed border-[var(--c-border)] rounded-md px-4 py-6 text-center">
               <p className="text-[12px] text-[var(--c-muted-2)]">No members yet</p>
+              {usingCodex && ready && topic.trim() && (
+                <button type="button" className="mt-2 text-xs text-[var(--c-secondary)] underline underline-offset-2"
+                  onClick={() => triggerSuggestion(topic.trim())}>
+                  Suggest team with models and effort
+                </button>
+              )}
             </div>
           )}
 
