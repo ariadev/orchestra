@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { createSession } from '../lib/api'
 import { generatePersona, suggestAgents, useProvider, type SuggestedAgent } from '../lib/ai'
-import type { AgentConfig, Language, ModelId, OutputType, ResponseStyle, SessionConfig } from '../types'
+import { AgentChoice, CodexControls, useCodex } from '../lib/codex'
+import type { CodexChoice, AgentConfig, Language, ModelId, OutputType, ResponseStyle, SessionConfig } from '../types'
 import { SettingsMenu } from '../lib/settings'
 import {ArrowLeft, Network} from 'lucide-react'
 
@@ -40,7 +41,7 @@ function uid() { return String(_nextId++) }
 
 type SuggestionState = 'idle' | 'loading' | 'ready' | 'dismissed'
 
-interface FormState {
+interface FormState extends CodexChoice {
   name: string
   role: string
   persona: string
@@ -57,6 +58,10 @@ interface Props {
 
 export default function SetupPage({ onStart, onBack }: Props) {
   const provider = useProvider()
+  const codex = useCodex()
+  const usingCodex = provider === 'codex'
+  const ready = !usingCodex || codex.status?.available === true
+  const defaults = usingCodex ? codex.defaults : undefined
   const [topic, setTopic] = useState('')
   const [agents, setAgents] = useState<AgentConfig[]>([])
   const [outputType, setOutputType] = useState<OutputType>('general')
@@ -81,12 +86,12 @@ export default function SetupPage({ onStart, onBack }: Props) {
   const personaAbortRef = useRef<AbortController | null>(null)
   const suggestionAbortRef = useRef<AbortController | null>(null)
 
-  const canStart = topic.trim().length > 0 && agents.length > 0 && !loading
+  const canStart = ready && topic.trim().length > 0 && agents.length > 0 && !loading
 
   // ── Suggestion ───────────────────────────────────────────────────────────
 
   async function triggerSuggestion(topicText: string) {
-    if (suggestionState !== 'idle') return
+    if (!ready || suggestionState !== 'idle') return
     setSuggestionState('loading')
     setSuggestionError(null)
 
@@ -94,7 +99,7 @@ export default function SetupPage({ onStart, onBack }: Props) {
     suggestionAbortRef.current = ctrl
 
     try {
-      const result = await suggestAgents(topicText, ctrl.signal)
+      const result = await suggestAgents(topicText, ctrl.signal, defaults)
       if (result.length === 0) { setSuggestionState('dismissed'); return }
       setSuggestedAgents(result)
       setSuggestionState('ready')
@@ -128,7 +133,7 @@ export default function SetupPage({ onStart, onBack }: Props) {
   async function triggerPersonaGeneration() {
     const t = topic.trim()
     const r = form.role.trim()
-    if (!t || !r || editingId || isGeneratingPersona) return
+    if (!ready || !t || !r || isGeneratingPersona) return
 
     cancelPersonaGeneration()
 
@@ -136,17 +141,15 @@ export default function SetupPage({ onStart, onBack }: Props) {
     personaAbortRef.current = ctrl
     setIsGeneratingPersona(true)
     setFormError(null)
-    setForm(f => ({ ...f, persona: GENERATING_TEXT }))
 
     try {
-      const result = await generatePersona(t, r, ctrl.signal)
+      const result = await generatePersona(t, r, ctrl.signal, usingCodex ? codex.effective(form) : undefined)
       setForm(f => ({ ...f, persona: result }))
     } catch (e) {
       if ((e as Error).name === 'AbortError') return
-      setForm(f => ({ ...f, persona: '' }))
       setFormError(e instanceof Error ? e.message : 'Persona generation failed')
     } finally {
-      setIsGeneratingPersona(false)
+      if (personaAbortRef.current === ctrl) setIsGeneratingPersona(false)
     }
   }
 
@@ -189,7 +192,7 @@ export default function SetupPage({ onStart, onBack }: Props) {
 
   function openEdit(agent: AgentConfig) {
     cancelPersonaGeneration()
-    setForm({ name: agent.name, role: agent.role, persona: agent.persona, model: agent.model })
+    setForm({ ...agent })
     setEditingId(agent.id)
     setFormError(null)
     setShowForm(true)
@@ -206,7 +209,7 @@ export default function SetupPage({ onStart, onBack }: Props) {
   function submitForm() {
     if (!form.name.trim()) { setFormError('Name is required'); return }
     if (!form.role.trim()) { setFormError('Role is required'); return }
-    const personaValue = form.persona === GENERATING_TEXT ? '' : form.persona.trim()
+    const personaValue = form.persona.trim()
     if (!personaValue) { setFormError('Persona is required'); return }
     if (isGeneratingPersona) { setFormError('Wait for persona generation to finish'); return }
 
@@ -233,21 +236,19 @@ export default function SetupPage({ onStart, onBack }: Props) {
     try {
       const config: SessionConfig = {
         topic: topic.trim(),
-        agents,
+        ...defaults,
+        agents: agents.map(({ id, name, role, persona, model, ...choice }) => ({
+          id, name, role, persona, model,
+          ...(usingCodex && codex.override(choice)),
+        })),
         output_type: outputType,
         response_style: responseStyle,
         language,
         discussion_rounds: rounds,
       }
       const sessionId = await createSession({
-        topic: config.topic,
-        agents: config.agents.map(a => ({
-          name: a.name, role: a.role, persona: a.persona, model: a.model,
-        })),
-        output_type: config.output_type,
-        response_style: config.response_style,
-        language: config.language,
-        discussion_rounds: config.discussion_rounds,
+        ...config,
+        agents: config.agents.map(({ id: _id, ...agent }) => agent),
       })
       onStart(sessionId, config)
     } catch (e) {
@@ -286,6 +287,13 @@ export default function SetupPage({ onStart, onBack }: Props) {
           </h1>
           <p className="text-[13px] text-[var(--c-secondary)] mt-1">Configure a multi-agent deliberation</p>
         </div>
+
+        {usingCodex && <div role="status" className="mb-5 text-xs text-[var(--c-secondary)]">
+          {ready ? <>Codex · <AgentChoice agent={{}} /></> : <>
+            {codex.error || codex.status?.detail || 'Checking Codex…'}
+            {(codex.error || codex.status) && <button onClick={codex.refresh} className="ml-2 underline">Retry</button>}
+          </>}
+        </div>}
 
         {/* ── Topic ─────────────────────────────────────────── */}
         <section className="mb-8">
@@ -341,9 +349,10 @@ export default function SetupPage({ onStart, onBack }: Props) {
                     <span className="text-[13px] text-[var(--c-fg)] font-medium">{agent.name}</span>
                     <span className="text-[13px] text-[var(--c-muted)] mx-2">·</span>
                     <span className="text-[13px] text-[var(--c-secondary)]">{agent.role}</span>
+                    {usingCodex && <div className="text-[11px] text-[var(--c-muted-2)]"><AgentChoice agent={agent} /></div>}
                   </div>
                   <div className="flex items-center gap-3 shrink-0">
-                    <span className="text-[11px] text-[var(--c-muted-2)] font-mono">{provider === 'codex' ? 'Codex default' : agent.model}</span>
+                    {!usingCodex && <span className="text-[11px] text-[var(--c-muted-2)] font-mono">{agent.model}</span>}
                     <button onClick={() => openEdit(agent)} className="text-[11px] text-[var(--c-muted-2)]">
                       edit
                     </button>
@@ -374,6 +383,8 @@ export default function SetupPage({ onStart, onBack }: Props) {
               onRoleChange={v => setForm(f => ({ ...f, role: v }))}
               onRoleBlur={handleRoleBlur}
               onPersonaChange={handlePersonaChange}
+              onCodexChange={choice => setForm(f => ({ ...f, ...choice }))}
+              onGenerate={ready && topic.trim() ? triggerPersonaGeneration : undefined}
               onModelChange={v => setForm(f => ({ ...f, model: v }))}
               onCancelGeneration={cancelPersonaGeneration}
               onSubmit={submitForm}
@@ -504,6 +515,7 @@ function SuggestionPanel({
   onAccept: () => void
   onDismiss: () => void
 }) {
+  const provider = useProvider()
   return (
     <div className="border border-[var(--c-border)] rounded-md mb-3 overflow-hidden">
       {/* Header */}
@@ -544,6 +556,7 @@ function SuggestionPanel({
                   <span className="text-[13px] text-[var(--c-fg)] font-medium">{agent.name}</span>
                   <span className="text-[12px] text-[var(--c-secondary)]">{agent.role}</span>
                 </div>
+                {provider === 'codex' && <p className="text-[11px] mb-1 text-[var(--c-secondary)]"><AgentChoice agent={agent} /></p>}
                 <p className="text-[11px] text-[var(--c-muted-2)] leading-relaxed line-clamp-2">
                   {agent.persona}
                 </p>
@@ -581,6 +594,8 @@ interface AgentFormProps {
   onRoleChange: (v: string) => void
   onRoleBlur: () => void
   onPersonaChange: (v: string) => void
+  onCodexChange: (choice: CodexChoice) => void
+  onGenerate?: () => void
   onModelChange: (v: ModelId) => void
   onCancelGeneration: () => void
   onSubmit: () => void
@@ -596,6 +611,8 @@ function AgentForm({
   onRoleChange,
   onRoleBlur,
   onPersonaChange,
+  onCodexChange,
+  onGenerate,
   onModelChange,
   onCancelGeneration,
   onSubmit,
@@ -623,6 +640,10 @@ function AgentForm({
           />
         </div>
 
+        {provider === 'codex' && <fieldset disabled={isGeneratingPersona}>
+          <CodexControls agent={form} onChange={onCodexChange} />
+        </fieldset>}
+
         {/* Role */}
         <div>
           <label className="block text-[11px] text-[var(--c-secondary)] mb-1">Role</label>
@@ -647,7 +668,10 @@ function AgentForm({
                 cancel
               </button>
             )}
-            {!editingId && !isGeneratingPersona && !form.persona && form.role.trim() && (
+            {provider === 'codex' && onGenerate && form.role.trim() && !isGeneratingPersona && (
+              <button className="text-[11px] underline" onClick={onGenerate}>{form.persona ? 'Regenerate' : 'Generate'}</button>
+            )}
+            {provider !== 'codex' && !editingId && !isGeneratingPersona && !form.persona && form.role.trim() && (
               <span className="text-[10px] text-[var(--c-muted)]">auto-fills on role blur</span>
             )}
           </div>
@@ -674,9 +698,9 @@ function AgentForm({
         </div>
 
         {/* Model */}
-        <div>
+        {provider !== 'codex' && <div>
           <label className="block text-[11px] text-[var(--c-secondary)] mb-1">Model</label>
-          {provider === 'codex' ? <span className="text-[13px]">Codex default</span> : <select
+          <select
             value={form.model}
             onChange={e => onModelChange(e.target.value as ModelId)}
             className="bg-[var(--c-bg)] border border-[var(--c-border)] rounded px-2.5 py-1.5 text-[13px] text-[var(--c-fg)] focus:border-[var(--c-muted)] cursor-pointer"
@@ -684,8 +708,8 @@ function AgentForm({
             {MODELS.map(m => (
               <option key={m.value} value={m.value}>{m.label}</option>
             ))}
-          </select>}
-        </div>
+          </select>
+        </div>}
       </div>
 
       {formError && (

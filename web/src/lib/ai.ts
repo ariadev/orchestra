@@ -1,9 +1,9 @@
 import { useSyncExternalStore } from 'react'
-import type { ModelId } from '../types'
+import type { CodexChoice, ModelId } from '../types'
 
 const API_BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? ''
 
-export interface SuggestedAgent {
+export interface SuggestedAgent extends CodexChoice {
   name: string
   role: string
   persona: string
@@ -13,18 +13,19 @@ export interface SuggestedAgent {
 export async function suggestAgents(
   topic: string,
   signal?: AbortSignal,
+  choice?: CodexChoice,
 ): Promise<SuggestedAgent[]> {
   const res = await fetch(`${API_BASE}/ai/suggest-agents`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ topic, provider: getProvider() }),
+    body: JSON.stringify({ topic, provider: getProvider(), ...choice }),
     signal,
   })
   if (!res.ok) {
     const body = await res.json().catch(() => ({}))
     throw new Error((body as { detail?: string }).detail ?? 'Failed to suggest agents')
   }
-  const data = await res.json() as { agents: Array<{ name: string; role: string; persona: string }> }
+  const data = await res.json() as { agents: Array<Omit<SuggestedAgent, 'model'>> }
   return data.agents.map(a => ({ ...a, model: 'gpt-5.4-mini' as ModelId }))
 }
 
@@ -32,11 +33,12 @@ export async function generatePersona(
   topic: string,
   role: string,
   signal?: AbortSignal,
+  choice?: CodexChoice,
 ): Promise<string> {
   const res = await fetch(`${API_BASE}/ai/generate-persona`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ topic, role, provider: getProvider() }),
+    body: JSON.stringify({ topic, role, provider: getProvider(), ...choice }),
     signal,
   })
   if (!res.ok) {
@@ -71,8 +73,19 @@ export function useProvider() {
   return useSyncExternalStore(subscribeProvider, getProvider)
 }
 
+export interface CodexModel {
+  id: string
+  name: string
+  description: string
+  efforts: string[]
+  default_effort: string | null
+  is_default: boolean
+}
+
 export interface CodexStatus {
   available: boolean
+  profile?: { email: string | null; plan: string | null }
+  models?: CodexModel[]
   detail: string
 }
 
@@ -82,5 +95,11 @@ export async function getCodexStatus(signal: AbortSignal): Promise<CodexStatus> 
   if (!res.ok || typeof data?.available !== 'boolean' || typeof data.detail !== 'string') {
     throw new Error(typeof data?.detail === 'string' ? data.detail : `Unexpected response (${res.status})`)
   }
+  if (data.models != null && (!Array.isArray(data.models) || data.models.some((m: CodexModel) =>
+    !m || typeof m.id !== 'string' || !m.id || typeof m.name !== 'string' ||
+    typeof m.description !== 'string' || typeof m.is_default !== 'boolean' ||
+    !Array.isArray(m.efforts) || m.efforts.some(e => typeof e !== 'string') ||
+    (m.default_effort != null && typeof m.default_effort !== 'string')
+  ))) throw new Error('Invalid Codex model catalog')
   return data
 }

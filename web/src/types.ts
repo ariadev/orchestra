@@ -12,7 +12,12 @@ export type ResponseStyle = 'normal' | 'concise' | 'detailed'
 
 export type Language = 'english' | 'persian'
 
-export interface AgentConfig {
+export interface CodexChoice {
+  codex_model?: string | null
+  codex_effort?: string | null
+}
+
+export interface AgentConfig extends CodexChoice {
   id: string
   name: string
   role: string
@@ -20,7 +25,7 @@ export interface AgentConfig {
   model: ModelId
 }
 
-export interface SessionConfig {
+export interface SessionConfig extends CodexChoice {
   topic: string
   agents: AgentConfig[]
   discussion_rounds: number

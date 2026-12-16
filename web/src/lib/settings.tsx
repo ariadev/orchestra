@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Settings, Sun, Moon, Monitor } from 'lucide-react'
-import { getCodexStatus, useProvider, saveProvider, type CodexStatus } from './ai'
+import { useProvider, saveProvider } from './ai'
+import { CodexControls, useCodex } from './codex'
 import { useTheme, type Theme } from './theme'
 
 const NEXT_THEME: Record<Theme, Theme> = { system: 'light', light: 'dark', dark: 'system' }
@@ -32,13 +33,13 @@ export function SettingsMenu() {
       <button
           onClick={() => setOpen(v => !v)}
           className={`transition-colors ${open ? 'text-[var(--c-muted-2)]' : 'text-[var(--c-muted)] hover:text-[var(--c-muted-2)]'}`}
-        title="Settings"
+        title="Settings" aria-expanded={open}
       >
         <Settings size={15} />
       </button>
 
       {open && (
-        <div className="absolute right-0 top-full mt-2 w-64 max-w-[90vw] border border-[var(--c-border)] rounded-lg bg-[var(--c-surface)] shadow-md py-1 z-50">
+        <div className="absolute right-0 top-full mt-2 w-80 max-w-[90vw] max-h-[calc(100dvh-4rem)] overflow-y-auto border border-[var(--c-border)] rounded-lg bg-[var(--c-surface)] shadow-md py-1 z-50">
           <button
             onClick={() => setTheme(NEXT_THEME[theme])}
             className="w-full flex items-center justify-between gap-2 px-3 py-2 text-[12px] text-[var(--c-secondary)] hover:text-[var(--c-fg)] hover:bg-[var(--c-border-subtle)] transition-colors rounded-[5px] mx-auto"
@@ -59,16 +60,8 @@ export function SettingsMenu() {
 
 function ProviderSettings() {
   const provider = useProvider()
-  const [status, setStatus] = useState<CodexStatus | null>(null)
-  const [error, setError] = useState('')
-
-  useEffect(() => {
-    const controller = new AbortController()
-    getCodexStatus(controller.signal).then(setStatus).catch(err => {
-      if (!controller.signal.aborted) setError(`Could not check Codex: ${err.message}`)
-    })
-    return () => controller.abort()
-  }, [])
+  const { status, error, refresh } = useCodex()
+  useEffect(refresh, [refresh])
 
   return (
     <fieldset className="mx-4 my-2 text-[12px] text-[var(--c-secondary)] whitespace-normal">
@@ -82,12 +75,21 @@ function ProviderSettings() {
           </label>
         ))}
       </div>
-      <p role="status" className="text-[11px] break-words">
-        {error || (status ? `Codex ${status.available ? 'available' : 'unavailable'}. ${status.detail}` : 'Checking Codex…')}
-      </p>
-      {provider === 'codex' && (
-        <p className="mt-1 text-[11px]">All roles use the Codex default model.</p>
-      )}
+      <div className="rounded-md bg-[var(--c-bg)] p-3 my-3 space-y-1.5 text-[11px]">
+        <div className="flex justify-between items-center gap-2">
+          <span role="status" className="flex items-center gap-1.5 font-medium">
+            <span className={`w-1.5 h-1.5 rounded-full ${status?.available ? 'bg-emerald-500' : 'bg-[var(--c-muted)]'}`} />
+            {status?.available ? 'Codex available' : error || status ? 'Codex unavailable' : 'Checking Codex…'}
+          </span>
+          {(status || error) && <button type="button" className="underline underline-offset-2" onClick={refresh}>Refresh</button>}
+        </div>
+        {status?.available && status.profile && <div className="flex items-center justify-between gap-2">
+          <span className="font-mono break-all">{status.profile.email}</span>
+          {status.profile.plan && <span className="border border-[var(--c-border)] rounded-full px-2 capitalize">{status.profile.plan}</span>}
+        </div>}
+        <p className="break-words text-[var(--c-muted-2)]">{error || status?.detail}</p>
+      </div>
+      {provider === 'codex' && <CodexControls />}
     </fieldset>
   )
 }
