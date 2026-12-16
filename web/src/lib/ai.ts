@@ -16,7 +16,7 @@ export async function suggestAgents(
   const res = await fetch(`${API_BASE}/ai/suggest-agents`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ topic }),
+    body: JSON.stringify({ topic, provider: getProvider() }),
     signal,
   })
   if (!res.ok) {
@@ -35,7 +35,7 @@ export async function generatePersona(
   const res = await fetch(`${API_BASE}/ai/generate-persona`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ topic, role }),
+    body: JSON.stringify({ topic, role, provider: getProvider() }),
     signal,
   })
   if (!res.ok) {
@@ -44,4 +44,28 @@ export async function generatePersona(
   }
   const data = await res.json() as { persona: string }
   return data.persona
+}
+
+export type Provider = 'openai' | 'codex'
+
+export function getProvider(): Provider {
+  return localStorage.getItem('ai-provider') === 'codex' ? 'codex' : 'openai'
+}
+
+export function saveProvider(provider: Provider) {
+  localStorage.setItem('ai-provider', provider)
+}
+
+export interface CodexStatus {
+  available: boolean
+  detail: string
+}
+
+export async function getCodexStatus(signal: AbortSignal): Promise<CodexStatus> {
+  const res = await fetch(`${API_BASE}/ai/codex-status`, { signal, cache: 'no-store' })
+  const data = await res.json().catch(() => null)
+  if (!res.ok || typeof data?.available !== 'boolean' || typeof data.detail !== 'string') {
+    throw new Error(typeof data?.detail === 'string' ? data.detail : `Unexpected response (${res.status})`)
+  }
+  return data
 }

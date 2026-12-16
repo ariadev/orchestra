@@ -1,3 +1,4 @@
+import { getProvider } from './ai'
 import type { ModelId, OutputType, ResponseStyle, Language, SessionEvent } from '../types'
 
 const API_BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? ''
@@ -22,7 +23,7 @@ export async function createSession(payload: SessionPayload): Promise<string> {
   const res = await fetch(`${API_BASE}/sessions`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
+    body: JSON.stringify({ ...payload, provider: getProvider() }),
   })
 
   if (!res.ok) {

@@ -134,6 +134,7 @@ export default function SetupPage({ onStart, onBack }: Props) {
     const ctrl = new AbortController()
     personaAbortRef.current = ctrl
     setIsGeneratingPersona(true)
+    setFormError(null)
     setForm(f => ({ ...f, persona: GENERATING_TEXT }))
 
     try {
@@ -142,6 +143,7 @@ export default function SetupPage({ onStart, onBack }: Props) {
     } catch (e) {
       if ((e as Error).name === 'AbortError') return
       setForm(f => ({ ...f, persona: '' }))
+      setFormError(e instanceof Error ? e.message : 'Persona generation failed')
     } finally {
       setIsGeneratingPersona(false)
     }
