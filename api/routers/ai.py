@@ -4,33 +4,29 @@ import json
 import os
 
 import httpx
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel
 from langchain_core.messages import convert_to_messages
 
-from codex_provider import CodexChat, CodexError, check_login
+from api.codex import CodexOptions, read_catalog, require_codex
+from codex_provider import CodexChat, CodexError
 from state import Provider
 
 router = APIRouter(prefix="/ai", tags=["ai"])
 
 
 @router.get("/codex-status")
-def codex_status() -> dict:
+async def codex_status(response: Response) -> dict:
+    response.headers['Cache-Control'] = 'no-store'
     try:
-        check_login()
+        catalog = await read_catalog()
     except CodexError as exc:
         return {"available": False, "detail": str(exc)}
-    return {"available": True, "detail": "Uses the server’s ChatGPT login and Codex credits."}
+    return {"available": True, "detail": "Uses the server’s ChatGPT login and Codex credits.",
+            **catalog.model_dump()}
 
 
-async def require_codex() -> None:
-    try:
-        await asyncio.to_thread(check_login)
-    except CodexError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
-
-
-class SuggestRequest(BaseModel):
+class SuggestRequest(CodexOptions):
     provider: Provider = "openai"
     topic: str
 
@@ -39,7 +35,7 @@ class PersonaRequest(SuggestRequest):
     role: str
 
 
-class SuggestedAgent(BaseModel):
+class SuggestedAgent(CodexOptions):
     name: str
     role: str
     persona: str
@@ -56,15 +52,15 @@ class PersonaResponse(BaseModel):
 async def _chat(
     messages: list[dict],
     *,
-    provider: Provider,
+    req: SuggestRequest,
     model: str = "gpt-5.4-nano",
     response_format: dict | None = None,
 ) -> str:
-    if provider == "codex":
-        await require_codex()
+    if req.provider == "codex":
         schema = response_format["json_schema"]["schema"] if response_format else None
+        chat = CodexChat(req.codex_model, req.codex_effort)
         try:
-            reply = await asyncio.to_thread(CodexChat().invoke, convert_to_messages(messages), schema)
+            reply = await asyncio.to_thread(chat.invoke, convert_to_messages(messages), schema)
         except CodexError as exc:
             raise HTTPException(status_code=502, detail=str(exc)) from exc
         return reply.content
@@ -98,10 +94,32 @@ async def _chat(
     return content
 
 
-@router.post("/suggest-agents", response_model=SuggestResponse)
+@router.post("/suggest-agents", response_model=SuggestResponse, response_model_exclude_none=True)
 async def suggest_agents(req: SuggestRequest) -> SuggestResponse:
+    properties = {key: {"type": "string"} for key in ("name", "role", "persona")}
+    profiles = {}
+    guidance = ""
+    if req.provider == "codex":
+        catalog = await require_codex(req)
+        # One enum rather than independent model/effort enums rules out invalid combinations.
+        profiles = {
+            f"{m.id}:{effort or 'default'}": (m.id, effort)
+            for m in catalog.models for effort in (m.efforts or [None])
+        }
+        properties["profile"] = {"type": "string", "enum": list(profiles)}
+        guidance = (
+            "\nAssign a profile (model:effort) to each agent based on their actual tasks. "
+            f"The user's baseline is {req.codex_model}:{req.codex_effort or 'default'}. "
+            "Prefer current models. Use fast economical models and low effort for routine tasks, "
+            "balanced models and medium effort for drafting and general analysis, and stronger "
+            "models with high effort for complex reasoning, technical design or critical review. "
+            "Reserve higher efforts for exceptional complexity. Avoid unnecessary cost and do not "
+            "force variety when roles have similar needs. Choose only listed profiles.\n"
+            + "\n".join(f"{m.id}: {m.description} Efforts: {', '.join(m.efforts) or 'default'}"
+                        for m in catalog.models)
+        )
     content = await _chat(
-        provider=req.provider,
+        req=req,
         messages=[
             {
                 "role": "system",
@@ -110,7 +128,7 @@ async def suggest_agents(req: SuggestRequest) -> SuggestResponse:
                     "whose perspectives create productive tension and cover the most important angles. "
                     "For each agent: choose a realistic first name, a concise job title, and write a 2–4 sentence persona "
                     "in second person as behavioral instructions covering domain lens, tradeoffs to emphasize, and how to "
-                    "engage with other agents when agreeing or pushing back."
+                    "engage with other agents when agreeing or pushing back." + guidance
                 ),
             },
             {"role": "user", "content": f"Discussion topic: {req.topic[:400]}"},
@@ -127,12 +145,8 @@ async def suggest_agents(req: SuggestRequest) -> SuggestResponse:
                             "type": "array",
                             "items": {
                                 "type": "object",
-                                "properties": {
-                                    "name": {"type": "string"},
-                                    "role": {"type": "string"},
-                                    "persona": {"type": "string"},
-                                },
-                                "required": ["name", "role", "persona"],
+                                "properties": properties,
+                                "required": list(properties),
                                 "additionalProperties": False,
                             },
                         },
@@ -144,19 +158,25 @@ async def suggest_agents(req: SuggestRequest) -> SuggestResponse:
         },
     )
 
-    parsed = json.loads(content)
-    agents = [
-        SuggestedAgent(**a)
-        for a in parsed.get("agents", [])
-        if a.get("name") and a.get("role") and a.get("persona")
-    ]
-    return SuggestResponse(agents=agents[:5])
+    try:
+        agents = []
+        for item in json.loads(content)["agents"][:5]:
+            if not all(item[key] for key in ("name", "role", "persona")):
+                continue
+            model, effort = profiles[item["profile"]] if profiles else (None, None)
+            agents.append(SuggestedAgent(name=item["name"], role=item["role"], persona=item["persona"],
+                                         codex_model=model, codex_effort=effort))
+        return SuggestResponse(agents=agents)
+    except (ValueError, KeyError, TypeError) as exc:
+        raise HTTPException(502, "Invalid team suggestions. Please try again.") from exc
 
 
 @router.post("/generate-persona", response_model=PersonaResponse)
 async def generate_persona(req: PersonaRequest) -> PersonaResponse:
+    if req.provider == "codex":
+        await require_codex(req)
     content = await _chat(
-        provider=req.provider,
+        req=req,
         messages=[
             {
                 "role": "system",

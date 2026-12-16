@@ -1,5 +1,6 @@
 from __future__ import annotations
 from state import Provider
+from api.codex import CodexOptions
 from pydantic import BaseModel, field_validator
 
 _VALID_MODELS = {"gpt-5.4", "gpt-5.4-mini", "gpt-5.4-nano"}
@@ -11,7 +12,7 @@ _VALID_STYLES = {"normal", "concise", "detailed"}
 _VALID_LANGUAGES = {"english", "persian"}
 
 
-class AgentConfig(BaseModel):
+class AgentConfig(CodexOptions):
     name: str
     role: str
     persona: str
@@ -33,7 +34,7 @@ class AgentConfig(BaseModel):
         return v
 
 
-class SessionRequest(BaseModel):
+class SessionRequest(CodexOptions):
     provider: Provider = "openai"
     topic: str
     agents: list[AgentConfig]

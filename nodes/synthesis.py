@@ -196,7 +196,7 @@ def synthesis_node(state: DiscussionState) -> dict:
     language = state.get("language", "english")
     language_label = _LANGUAGE_LABELS.get(language, "English")
 
-    llm = get_synthesis_llm(state.get("provider", "openai"))
+    llm = get_synthesis_llm(state)
     messages = [
         SystemMessage(content=system_prompt),
         HumanMessage(
@@ -259,4 +259,3 @@ def _build_transcript(responses: list) -> str:
             lines.append(f"\n=== Round {current_r} ===\n")
         lines.append(f"[{r['agent_name']} — {r['role']}]\n{r['content']}\n")
     return "\n".join(lines).strip()
-

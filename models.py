@@ -4,7 +4,7 @@ Model registry and provider factory.
 from langchain_openai import ChatOpenAI
 
 from codex_provider import CodexChat
-from state import Provider
+from state import AgentConfig, DiscussionState
 
 AVAILABLE_MODELS = {
     "gpt-5.4":      "gpt-5.4",
@@ -12,31 +12,34 @@ AVAILABLE_MODELS = {
     "gpt-5.4-nano": "gpt-5.4-nano",
 }
 
-# System roles always run on the most capable model.
+# System role defaults for API-key sessions.
 FACILITATOR_MODEL = "gpt-5.4"
 REVIEWER_MODEL    = "gpt-5.4"
 SYNTHESIS_MODEL   = "gpt-5.4"
 EXTRACTOR_MODEL   = "gpt-5.4"
 
 
-def get_llm(model_id: str, temperature: float = 0.7, *, provider: Provider = "openai") -> ChatOpenAI | CodexChat:
+def get_llm(state: DiscussionState, model_id: str, temperature: float,
+            agent: AgentConfig | None = None) -> ChatOpenAI | CodexChat:
+    if state.get("provider") == "codex":
+        # Per-agent overrides have already been resolved against the session defaults.
+        choice = agent if agent is not None else state
+        return CodexChat(choice.get("codex_model"), choice.get("codex_effort"))
     resolved = AVAILABLE_MODELS.get(model_id, model_id)
-    if provider == "codex":
-        return CodexChat()
     return ChatOpenAI(model=resolved, temperature=temperature)
 
 
-def get_facilitator_llm(provider: Provider = "openai") -> ChatOpenAI | CodexChat:
-    return get_llm(FACILITATOR_MODEL, provider=provider, temperature=0.3)
+def get_facilitator_llm(state: DiscussionState) -> ChatOpenAI | CodexChat:
+    return get_llm(state, FACILITATOR_MODEL, temperature=0.3)
 
 
-def get_reviewer_llm(provider: Provider = "openai") -> ChatOpenAI | CodexChat:
-    return get_llm(REVIEWER_MODEL, provider=provider, temperature=0.1)
+def get_reviewer_llm(state: DiscussionState) -> ChatOpenAI | CodexChat:
+    return get_llm(state, REVIEWER_MODEL, temperature=0.1)
 
 
-def get_synthesis_llm(provider: Provider = "openai") -> ChatOpenAI | CodexChat:
-    return get_llm(SYNTHESIS_MODEL, provider=provider, temperature=0.3)
+def get_synthesis_llm(state: DiscussionState) -> ChatOpenAI | CodexChat:
+    return get_llm(state, SYNTHESIS_MODEL, temperature=0.3)
 
 
-def get_extractor_llm(provider: Provider = "openai") -> ChatOpenAI | CodexChat:
-    return get_llm(EXTRACTOR_MODEL, provider=provider, temperature=0.2)
+def get_extractor_llm(state: DiscussionState) -> ChatOpenAI | CodexChat:
+    return get_llm(state, EXTRACTOR_MODEL, temperature=0.2)

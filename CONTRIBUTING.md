@@ -104,7 +104,7 @@ When adding a new node, call the appropriate event function (or add one to `even
 
 ### Model registry (`models.py`)
 
-All LLM instantiation goes through `models.py`. System roles (facilitator, extractor, synthesis) have dedicated factory functions with fixed temperatures. Agent nodes call `get_llm(agent_config["model"])`. To add a new model, register it in `AVAILABLE_MODELS`.
+Graph calls use `models.py`. API-key sessions use fixed system models and per-agent `model` values. For Codex, `api/codex.py` reads the server CLI catalog and resolves `codex_model` and `codex_effort` on session creation. System roles use the session defaults and agent nodes pass the resolved agent configuration to `get_llm`. Do not hard-code the account’s Codex models or effort levels.
 
 ---
 

@@ -2,11 +2,16 @@ from typing import Literal, TypedDict, List, Optional, Annotated
 import operator
 
 
-class AgentConfig(TypedDict):
+class CodexSelection(TypedDict, total=False):
+    codex_model: str | None
+    codex_effort: str | None
+
+
+class AgentConfig(CodexSelection):
     name: str
     role: str
     persona: str
-    model: str  # gpt-5.4 | gpt-5.4-mini | gpt-5.4-nano
+    model: str
 
 
 class AgentResponse(TypedDict):
@@ -60,7 +65,7 @@ class ClarificationRecord(TypedDict):
 Provider = Literal["openai", "codex"]
 
 
-class DiscussionState(TypedDict):
+class DiscussionState(CodexSelection):
     provider: Provider
     topic: str
     agents_config: List[AgentConfig]

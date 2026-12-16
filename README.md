@@ -81,8 +81,17 @@ flowchart TD
 **Use existing Codex credits:** Run `codex login status` as the user running Orchestra.
 If needed, run `codex login` and sign in with ChatGPT. Start Orchestra without an API key,
 then choose **Settings → Codex**. This browser remembers the selection for suggestions,
-personas and new discussions. Running discussions keep their original provider.
-Codex uses the account’s default model for all roles and local session titles. It never falls back
+personas and new discussions. The profile shows a masked email and plan. Use **Refresh**
+after changing the server login to reload its model list.
+
+Set a default model and reasoning effort in Settings. These apply to the team creator,
+facilitator, extractor, synthesis and members without overrides. The team creator suggests
+a supported model and effort for each role. Review them before accepting, then **edit** a
+member to change either choice or **Use global** to inherit your defaults. Choosing a new
+model resets the effort to that model’s default. Running sessions retain their selections
+even when paused for clarification. Higher effort may use more time and credits.
+
+Codex mode uses locally generated session titles and never falls back
 to API billing. Credentials stay with the CLI, which must be on the server’s `PATH`.
 Keep this unauthenticated service private: anyone with API access can spend the server account’s credits.
 For a separate frontend origin, set `ORCHESTRA_WEB_ORIGINS` to a comma-separated list of trusted origins.

@@ -173,7 +173,7 @@ def _execute_graph(config: dict, session_id: str) -> bool:
 
     for a in agents_config:
         if config.get("provider") == "codex":
-            a["model"] = CodexChat.model_name
+            a["model"] = CodexChat(a.get("codex_model"), a.get("codex_effort")).model_name
         else:
             a.setdefault("model", "gpt-5.4")
 
@@ -181,6 +181,8 @@ def _execute_graph(config: dict, session_id: str) -> bool:
 
     initial_state: DiscussionState = {
         "provider": config.get("provider", "openai"),
+        "codex_model": config.get("codex_model"),
+        "codex_effort": config.get("codex_effort"),
         "topic": topic,
         "agents_config": agents_config,
         "output_type": output_type,

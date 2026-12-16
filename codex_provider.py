@@ -12,12 +12,16 @@ class CodexError(RuntimeError):
     pass
 
 
-def _run(args: list[str], timeout: int, **kwargs) -> subprocess.CompletedProcess:
+def codex_env() -> dict[str, str]:
     env = os.environ.copy()
     for name in ('OPENAI_API_KEY', 'CODEX_API_KEY', 'OPENAI_BASE_URL'):
         env.pop(name, None)
+    return env
+
+
+def _run(args: list[str], timeout: int, **kwargs) -> subprocess.CompletedProcess:
     try:
-        return subprocess.run(['codex', *args], env=env, capture_output=True,
+        return subprocess.run(['codex', *args], env=codex_env(), capture_output=True,
                               encoding='utf-8', errors='replace', timeout=timeout, **kwargs)
     except OSError as exc:
         raise CodexError('Install Codex CLI on the server and make it available on PATH.') from exc
@@ -25,14 +29,13 @@ def _run(args: list[str], timeout: int, **kwargs) -> subprocess.CompletedProcess
         raise CodexError('Server Codex CLI timed out.') from exc
 
 
-def check_login() -> None:
-    result = _run(['login', 'status'], timeout=10, stdin=subprocess.DEVNULL)
-    if result.returncode or 'logged in using chatgpt' not in (result.stdout + result.stderr).lower():
-        raise CodexError('Run codex login with ChatGPT as the Orchestra server user.')
-
-
 class CodexChat:
-    model_name = 'Codex default'
+    def __init__(self, model: str | None = None, effort: str | None = None):
+        self.model = model
+        self.effort = effort
+        self.model_name = model or 'Codex default'
+        if effort:
+            self.model_name += f' · {effort}'
 
     def invoke(self, messages: list[BaseMessage], schema: dict | None = None) -> AIMessage:
         # Keep discussion content off the command line and out of the server project.
@@ -44,6 +47,10 @@ class CodexChat:
                 '--sandbox', 'read-only', '--json',
                 '-c', 'forced_login_method="chatgpt"', '-c', 'web_search="disabled"',
                 '-c', 'approval_policy="never"']
+        if self.model:
+            args.extend(['--model', self.model])
+        if self.effort:
+            args.extend(['-c', 'model_reasoning_effort=' + json.dumps(self.effort)])
         for feature in ('shell_tool', 'unified_exec', 'view_image', 'apps', 'plugins',
                         'hooks', 'multi_agent', 'image_generation'):
             args.extend(['--disable', feature])

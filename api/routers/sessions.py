@@ -5,7 +5,7 @@ from fastapi.responses import StreamingResponse
 
 from api.schemas import SessionRequest, SessionResponse, ClarifyRequest
 from api import runner, db
-from api.routers.ai import require_codex
+from api.codex import require_codex
 
 router = APIRouter(prefix="/sessions", tags=["sessions"])
 
@@ -13,7 +13,9 @@ router = APIRouter(prefix="/sessions", tags=["sessions"])
 @router.post("", response_model=SessionResponse, status_code=202)
 async def create_session(req: SessionRequest) -> SessionResponse:
     if req.provider == "codex":
-        await require_codex()
+        catalog = await require_codex(req)
+        for agent in req.agents:
+            catalog.resolve(agent, req)
     elif not os.getenv("OPENAI_API_KEY"):
         raise HTTPException(status_code=503, detail="Choose Codex in Settings or configure OPENAI_API_KEY.")
     config = req.model_dump()

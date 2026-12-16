@@ -94,7 +94,7 @@ def round_extractor_node(state: DiscussionState) -> dict:
     language = state.get("language", "english")
     language_label = _LANGUAGE_LABELS.get(language, "English")
 
-    llm = get_extractor_llm(state.get("provider", "openai"))
+    llm = get_extractor_llm(state)
     messages = [
         SystemMessage(content=_SYSTEM),
         HumanMessage(

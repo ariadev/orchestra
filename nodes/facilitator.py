@@ -44,7 +44,7 @@ Output schema:
 
 
 def facilitator_node(state: DiscussionState) -> dict:
-    llm = get_facilitator_llm(state.get("provider", "openai"))
+    llm = get_facilitator_llm(state)
 
     messages = [
         SystemMessage(content=_SYSTEM),
