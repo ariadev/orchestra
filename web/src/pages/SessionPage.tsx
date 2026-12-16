@@ -628,13 +628,14 @@ function SynthesisBlock({ event, dir, title }: { event: SynthesisEvent; dir: str
     const filename = `${slug || 'synthesis'}.pdf`
     const clone = deliverableRef.current.cloneNode(true) as HTMLElement
     clone.setAttribute('dir', dir)
+    const pageBreakOptions = { pagebreak: { mode: ['avoid-all', 'css'] } }
     html2pdf()
       .set({
         margin: [12, 14, 12, 14],
         filename,
         html2canvas: { scale: 2, useCORS: true },
         jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
-        pagebreak: { mode: ['avoid-all', 'css'] },
+        ...pageBreakOptions,
       })
       .from(clone)
       .save()
