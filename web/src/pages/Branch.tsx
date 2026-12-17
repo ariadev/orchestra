@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { GitBranch } from 'lucide-react'
 import type { SessionConfig, SessionEvent } from '../types'
 
@@ -13,6 +13,25 @@ export function Branch({ sessionId, events, onStart }: Props) {
   const [direction, setDirection] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const root = useRef<HTMLDivElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (round === undefined || busy) return
+    function dismiss(event: PointerEvent) {
+      if (!root.current?.contains(event.target as Node)) setRound(undefined)
+    }
+    function escape(event: KeyboardEvent) {
+      if (event.key !== 'Escape') return
+      setRound(undefined)
+      trigger.current?.focus()
+    }
+    document.addEventListener('pointerdown', dismiss)
+    document.addEventListener('keydown', escape)
+    return () => {
+      document.removeEventListener('pointerdown', dismiss)
+      document.removeEventListener('keydown', escape)
+    }
+  }, [round, busy])
   const rounds = events.flatMap(e => e.type === 'round_extraction' ? [e.round] : [])
   if (!rounds.length) return null
 
@@ -41,17 +60,17 @@ export function Branch({ sessionId, events, onStart }: Props) {
   }
 
   return (
-    <div className="text-xs">
-      <button type="button" aria-expanded={round !== undefined} disabled={busy}
+    <div ref={root} className="relative shrink-0 text-xs">
+      <button ref={trigger} type="button" aria-label="Fork discussion" aria-expanded={round !== undefined} disabled={busy}
         className="inline-flex items-center gap-1.5 rounded px-2 py-1.5 text-[var(--c-secondary)] hover:bg-[var(--c-surface)]"
         onClick={() => setRound(round === undefined ? rounds[rounds.length - 1] : undefined)}>
-        <GitBranch size={14} /> Fork discussion
+        <GitBranch size={14} /> <span>Fork<span className="hidden sm:inline"> discussion</span></span>
       </button>
       {round !== undefined && (
-        <form className="mt-1 space-y-2 rounded-lg border border-[var(--c-border)] bg-[var(--c-surface)] p-3"
+        <form className="absolute right-0 top-full z-30 mt-1 w-[min(24rem,calc(100vw-2rem))] max-h-[65dvh] overflow-y-auto space-y-2 rounded-lg border border-[var(--c-border)] bg-[var(--c-surface)] p-3 shadow-xl"
           onSubmit={e => { e.preventDefault(); void start() }}>
           <label className="flex items-center gap-2">Keep discussion through
-            <select className="rounded bg-[var(--c-bg)] p-1.5" disabled={busy} value={round}
+            <select autoFocus className="rounded bg-[var(--c-bg)] p-1.5 pr-7" disabled={busy} value={round}
               onChange={e => setRound(Number(e.target.value))}>
               {rounds.map(n => <option key={n} value={n}>Round {n}</option>)}
             </select>

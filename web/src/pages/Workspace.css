@@ -21,23 +21,68 @@
   .workspace-document { border-left: 1px solid var(--c-border); }
 }
 
-.workspace-tabs button {
-  display: inline-flex;
-  gap: 0.4rem;
+.workspace-rail {
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  padding: 0.65rem 0.85rem;
-  border-radius: 0.4rem;
+  gap: 8px;
+  flex: none;
+  padding: 12px 6px;
+  margin: 8px 0 8px 8px;
+  border-radius: 12px;
+  border: 1px solid var(--c-border);
+  background: var(--c-surface);
   color: var(--c-secondary);
 }
 
-.workspace-tabs button:hover, .workspace-tabs button[aria-pressed=true] {
-  background: var(--c-surface);
+.workspace-rail button {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  border-radius: 9px;
+  transition: background-color 120ms, color 120ms;
+}
+
+.workspace-rail svg { width: 19px; height: 19px; margin: auto; }
+.workspace-rail button:hover, .workspace-rail button[aria-expanded=true] {
+  background: var(--c-border);
   color: var(--c-fg);
+}
+.workspace-rail button[aria-pressed=true] { background: var(--c-inv-bg); color: var(--c-inv-fg); }
+.workspace-rail button:focus-visible { outline: 2px solid var(--c-fg); outline-offset: 2px; }
+.workspace-rail button[aria-expanded] { margin-top: 8px; }
+.rail-alert {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 100%;
+  background: var(--c-warn);
+}
+
+.workspace-rail button:is(:hover, :focus-visible)::after {
+  content: attr(data-label);
+  position: absolute;
+  z-index: 20;
+  left: calc(100% + 12px);
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  white-space: nowrap;
+  border-radius: 5px;
+  padding: 5px 9px;
+  font-size: 12px;
+  color: var(--c-inv-fg);
+  background: var(--c-inv-bg);
 }
 
 @media (max-width: 639px) {
-  .workspace-tabs { width: 100%; }
-  .workspace-tabs button { flex: 1; padding-inline: 0.25rem; }
-  .workspace-tabs svg { display: none; }
+  .workspace-rail { margin: 0; padding: 8px 3px; border-radius: 0; }
+}
+
+@media (max-height: 480px) {
+  .workspace-rail { overflow-y: auto; gap: 3px; padding-block: 4px; }
+  .workspace-rail button { flex-shrink: 0; }
+  .workspace-rail button::after { display: none; }
 }

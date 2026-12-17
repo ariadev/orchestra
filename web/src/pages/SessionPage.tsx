@@ -3,7 +3,7 @@ import { Branch } from './Branch'
 import { Director } from './Director'
 import { Meeting } from './Meeting'
 import { LivingDocument } from './LivingDocument'
-import { FileText, MessageSquare, SlidersHorizontal, Users } from 'lucide-react'
+import { FileText, MessageSquare, PanelsTopLeft, SlidersHorizontal, Users } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Chart, ToolActivity } from './Tools'
 import { DecisionBoard, Intervention, VoteResult } from './DecisionBoard'
@@ -263,145 +263,143 @@ export default function SessionPage(props: Props) {
           <SettingsMenu />
         </div>
       </header>
-      {usage ? (
-        <div className="flex flex-wrap gap-x-4 px-5 py-2 border-b border-[var(--c-border)] text-[11px] tabular-nums text-[var(--c-secondary)]">
-          <strong>{usage.total_tokens.toLocaleString()} tokens{usage.missing_calls > 0 && ' (partial)'}</strong>
-          <span>{usage.input_tokens.toLocaleString()} input</span>
-          <span>{usage.output_tokens.toLocaleString()} output</span>
-          <span>{usage.missing_cache_calls === usage.calls ? 'Cache usage unavailable' : (
-            <>{usage.cached_input_tokens.toLocaleString()} cached input
-              {usage.missing_cache_calls > 0 ? ' (partial)' : usage.input_tokens > 0 &&
-                ` (${(100 * usage.cached_input_tokens / usage.input_tokens).toFixed(1)}%)`}</>
-          )}</span>
-          <span>{usage.calls} model {usage.calls === 1 ? 'call' : 'calls'}</span>
-        </div>
-      ) : legacyTokens > 0 && (
-        <div className="px-5 py-2 text-[11px] text-[var(--c-secondary)]">
-          {legacyTokens.toLocaleString()} recorded tokens (partial) · Cache usage unavailable
+      {(usage || legacyTokens > 0 || props.switcher || events.some(e => e.type === 'round_extraction')) && (
+        <div className="session-usage flex items-center gap-2 px-3 sm:px-5 py-1 min-h-9 shrink-0 border-b border-[var(--c-border)] text-[11px] text-[var(--c-secondary)]">
+          <div className="flex-1 min-w-0 flex gap-4 overflow-x-auto whitespace-nowrap tabular-nums py-1">
+            {usage ? <>
+              <strong>{usage.total_tokens.toLocaleString()} tokens{usage.missing_calls > 0 && ' (partial)'}</strong>
+              <span>{usage.input_tokens.toLocaleString()} input</span>
+              <span>{usage.output_tokens.toLocaleString()} output</span>
+              <span>{usage.missing_cache_calls === usage.calls ? 'Cache usage unavailable' : (
+                <>{usage.cached_input_tokens.toLocaleString()} cached input
+                  {usage.missing_cache_calls > 0 ? ' (partial)' : usage.input_tokens > 0 &&
+                    ` (${(100 * usage.cached_input_tokens / usage.input_tokens).toFixed(1)}%)`}</>
+              )}</span>
+              <span>{usage.calls} model {usage.calls === 1 ? 'call' : 'calls'}</span>
+            </> : legacyTokens > 0 ? `${legacyTokens.toLocaleString()} recorded tokens (partial) · Cache usage unavailable` : 'Usage unavailable'}
+          </div>
+          {props.switcher}
+          <Branch sessionId={workspaceId} events={events} onStart={props.onBranch} />
         </div>
       )}
-
-      {/* ── Event feed ─────────────────────────────────────── */}
-      <div className="shrink-0 max-h-[42dvh] overflow-y-auto border-b border-[var(--c-border)]">
-        <div className="flex flex-wrap items-center gap-1 px-2 py-1.5 sm:px-4 text-xs">
-          <nav aria-label="Workspace" className="workspace-tabs flex items-center gap-1">
-            <button aria-pressed={!showBoard && !meeting && !documentOpen}
-              onClick={() => { setShowBoard(false); setMeeting(false); setDocumentOpen(false) }}>
-              <MessageSquare size={14} />Transcript{status === 'awaiting_clarification' && ' · Reply needed'}
-            </button>
-            <button aria-pressed={!showBoard && meeting && !documentOpen}
-              onClick={() => { setShowBoard(false); setMeeting(true); setDocumentOpen(false) }}>
-              <Users size={14} />Meeting
-            </button>
-            <button aria-pressed={!showBoard && documentOpen}
-              onClick={() => { setShowBoard(false); setDocumentOpen(showBoard || !documentOpen) }}>
-              <FileText size={14} />Document
-            </button>
-            <span className="contents lg:hidden"><button aria-pressed={showBoard} onClick={() => setShowBoard(true)}>Decision board</button></span>
-          </nav>
-          {props.switcher}
-          {active && <button className="ml-auto flex items-center gap-1.5 px-2 py-1.5 rounded aria-expanded:bg-[var(--c-surface)]"
-            aria-expanded={directing} onClick={() => setDirecting(!directing)}>
-            <SlidersHorizontal size={14} />Director{paused && ' · Paused'}
-          </button>}
-          <div className={`min-w-0 max-w-full ${!active ? 'ml-auto' : ''}`}>
-            <Branch sessionId={workspaceId} events={events} onStart={props.onBranch} />
-          </div>
-        </div>
-        {active && sessionId && <div hidden={!directing} className="px-4 pb-2">
-          <Director sessionId={sessionId} events={events} />
-        </div>}
-      </div>
       <div className="flex flex-1 min-h-0">
-        <main id={`session-transcript-${workspaceId}`} className={`session-workspace min-w-0 flex-1 lg:block ${showBoard ? 'hidden' : ''}`}>
-          <div className={`workspace-panes ${documentOpen ? 'with-document' : ''}`}>
-            {meeting && <div className="workspace-conversation overflow-y-auto">
-              <Meeting events={events} status={status} preview={preview}
-                onReply={active ? response => setReply({ response }) : undefined} />
-            </div>}
-            <div className="workspace-conversation relative" hidden={meeting}>
-              <div ref={feedRef} onScroll={handleScroll} className="h-full overflow-y-auto [overflow-wrap:anywhere]">
-                <div dir={dir} className="max-w-[680px] lg:max-w-none mx-auto px-5 py-5">
-                  {status === 'connecting' && events.length === 0 && (
-                    <p className="text-[12px] text-[var(--c-muted-2)] py-4">Connecting to session…</p>
-                  )}
-
-                  {visibleEvents.map((event, i) => event.type === 'agent_thinking' && (
-                    status === 'error' || status === 'done' ||
-                    (preview?.stage === 'agent' && preview.agent === event.agent)
-                  ) ? null : (
-                    <EventBlock
-                      key={i}
-                      event={event}
-                      collapsed={agentsCollapsed}
-                      onReply={active ? setReply : undefined}
-                      sessionId={sessionId}
-                      allEvents={events}
-                      dir={dir}
-                      title={title}
-                    />
-                  ))}
-
-                  {preview && (
-                    <div className="py-3 ps-3 border-s-2 border-[var(--c-border)] mb-2">
-                      <span className="text-[13px] font-semibold">{preview.agent}</span>
-                      <span className="mx-2 text-xs text-[var(--c-muted)]">
-                        {preview.stage === 'agent' ? 'responding' : preview.stage}…
-                      </span>
-                      {!(agentsCollapsed && preview.stage === 'agent') && (
-                        <div className="prose-session whitespace-pre-wrap mt-2">{preview.text}</div>
+        <nav aria-label="Workspace" className="workspace-rail">
+          <button aria-label="Transcript" aria-pressed={!showBoard && !meeting && !documentOpen}
+            data-label={status === 'awaiting_clarification' ? 'Transcript · Reply needed' : 'Transcript'}
+            onClick={() => { setShowBoard(false); setMeeting(false); setDocumentOpen(false) }}>
+            <MessageSquare />{status === 'awaiting_clarification' && <span className="rail-alert" />}
+          </button>
+          <button aria-label="Meeting" data-label="Meeting" aria-pressed={!showBoard && meeting && !documentOpen}
+            onClick={() => { setShowBoard(false); setMeeting(true); setDocumentOpen(false) }}>
+            <Users />
+          </button>
+          <button aria-label="Document" data-label="Document" aria-pressed={!showBoard && documentOpen}
+            onClick={() => { setShowBoard(false); setDocumentOpen(showBoard || !documentOpen) }}>
+            <FileText />
+          </button>
+          <button className="lg:hidden" aria-label="Decision board" data-label="Decision board"
+            aria-pressed={showBoard} onClick={() => setShowBoard(true)}><PanelsTopLeft /></button>
+          {active && <button aria-label="Director" data-label={paused ? 'Director · Paused' : 'Director'}
+            aria-expanded={directing} onClick={() => setDirecting(!directing)}>
+            <SlidersHorizontal />{paused && <span className="rail-alert" />}
+          </button>}
+        </nav>
+        <div className="flex flex-col min-w-0 flex-1">
+          {active && sessionId && <div hidden={!directing} className="shrink-0 max-h-[42dvh] overflow-y-auto border-b border-[var(--c-border)] px-4 py-2">
+            <Director sessionId={sessionId} events={events} />
+          </div>}
+          <div className="flex flex-1 min-h-0">
+            <main id={`session-transcript-${workspaceId}`} className={`session-workspace min-w-0 flex-1 lg:block ${showBoard ? 'hidden' : ''}`}>
+              <div className={`workspace-panes ${documentOpen ? 'with-document' : ''}`}>
+                {meeting && <div className="workspace-conversation overflow-y-auto">
+                  <Meeting events={events} status={status} preview={preview}
+                    onReply={active ? response => setReply({ response }) : undefined} />
+                </div>}
+                <div className="workspace-conversation relative" hidden={meeting}>
+                  <div ref={feedRef} onScroll={handleScroll} className="h-full overflow-y-auto [overflow-wrap:anywhere]">
+                    <div dir={dir} className="max-w-[680px] lg:max-w-none mx-auto px-5 py-5">
+                      {status === 'connecting' && events.length === 0 && (
+                        <p className="text-[12px] text-[var(--c-muted-2)] py-4">Connecting to session…</p>
                       )}
+
+                      {visibleEvents.map((event, i) => event.type === 'agent_thinking' && (
+                        status === 'error' || status === 'done' ||
+                        (preview?.stage === 'agent' && preview.agent === event.agent)
+                      ) ? null : (
+                        <EventBlock
+                          key={i}
+                          event={event}
+                          collapsed={agentsCollapsed}
+                          onReply={active ? setReply : undefined}
+                          sessionId={sessionId}
+                          allEvents={events}
+                          dir={dir}
+                          title={title}
+                        />
+                      ))}
+
+                      {preview && (
+                        <div className="py-3 ps-3 border-s-2 border-[var(--c-border)] mb-2">
+                          <span className="text-[13px] font-semibold">{preview.agent}</span>
+                          <span className="mx-2 text-xs text-[var(--c-muted)]">
+                            {preview.stage === 'agent' ? 'responding' : preview.stage}…
+                          </span>
+                          {!(agentsCollapsed && preview.stage === 'agent') && (
+                            <div className="prose-session whitespace-pre-wrap mt-2">{preview.text}</div>
+                          )}
+                        </div>
+                      )}
+
+                      {!preview && status === 'framing' &&
+                        props.mode === 'live' &&
+                        !events.some(e => e.type === 'facilitator_framing') && (
+                        <FramingSkeleton />
+                      )}
+
+                      {canRetry && (
+                        <div className="text-xs my-4">
+                          <button className="border border-[var(--c-border)] rounded px-3 py-2" onClick={retry}>
+                            Retry synthesis only
+                          </button>
+                          <p className="mt-2">Uses one Codex call. Your completed rounds will not run again.</p>
+                          {retryError && <p role="alert" className="text-[var(--c-error)]">{retryError}</p>}
+                        </div>
+                      )}
+                      {!preview && status === 'synthesizing' &&
+                        !events.some(e => e.type === 'synthesis') && (
+                        <SynthesisSkeleton />
+                      )}
+
+                      <div className="h-16" />
                     </div>
-                  )}
+                  </div>
 
-                  {!preview && status === 'framing' &&
-                    props.mode === 'live' &&
-                    !events.some(e => e.type === 'facilitator_framing') && (
-                    <FramingSkeleton />
-                  )}
-
-                  {canRetry && (
-                    <div className="text-xs my-4">
-                      <button className="border border-[var(--c-border)] rounded px-3 py-2" onClick={retry}>
-                        Retry synthesis only
-                      </button>
-                      <p className="mt-2">Uses one Codex call. Your completed rounds will not run again.</p>
-                      {retryError && <p role="alert" className="text-[var(--c-error)]">{retryError}</p>}
-                    </div>
-                  )}
-                  {!preview && status === 'synthesizing' &&
-                    !events.some(e => e.type === 'synthesis') && (
-                    <SynthesisSkeleton />
-                  )}
-
-                  <div className="h-16" />
+                  {/* ── Floating collapse toggle ────────────────────────── */}
+                  <div className="absolute bottom-5 left-0 right-0 flex justify-center pointer-events-none">
+                    <button
+                      onClick={() => setAgentsCollapsed(v => !v)}
+                      className="pointer-events-auto flex items-center gap-1.5 text-[11px] text-[var(--c-muted-2)] border border-[var(--c-border)] bg-[var(--c-bg-alpha)] backdrop-blur-sm rounded-full px-4 py-1.5 hover:text-[var(--c-secondary)] hover:border-[var(--c-muted)] transition-colors"
+                    >
+                      {agentsCollapsed
+                        ? <><Eye size={13} className="shrink-0" /><span>expand responses</span></>
+                        : <><EyeOff size={13} className="shrink-0" /><span>collapse responses</span></>
+                      }
+                    </button>
+                  </div>
+                </div>
+                <div className={`workspace-document flex-col ${documentOpen ? 'flex' : 'hidden'}`}>
+                  <LivingDocument events={events} sessionId={workspaceId} title={title} active={active} />
                 </div>
               </div>
-
-              {/* ── Floating collapse toggle ────────────────────────── */}
-              <div className="absolute bottom-5 left-0 right-0 flex justify-center pointer-events-none">
-                <button
-                  onClick={() => setAgentsCollapsed(v => !v)}
-                  className="pointer-events-auto flex items-center gap-1.5 text-[11px] text-[var(--c-muted-2)] border border-[var(--c-border)] bg-[var(--c-bg-alpha)] backdrop-blur-sm rounded-full px-4 py-1.5 hover:text-[var(--c-secondary)] hover:border-[var(--c-muted)] transition-colors"
-                >
-                  {agentsCollapsed
-                    ? <><Eye size={13} className="shrink-0" /><span>expand responses</span></>
-                    : <><EyeOff size={13} className="shrink-0" /><span>collapse responses</span></>
-                  }
-                </button>
-              </div>
-            </div>
-            <div className={`workspace-document flex-col ${documentOpen ? 'flex' : 'hidden'}`}>
-              <LivingDocument events={events} sessionId={workspaceId} title={title} active={active} />
-            </div>
+            </main>
+            <SessionDivider controls={`session-transcript-${workspaceId}`} onResize={followTranscript} />
+            <aside aria-label="Decision board" className={`w-full overflow-y-auto lg:block lg:w-[calc(var(--board-width,36%)_-_0.375rem)] ${showBoard ? '' : 'hidden'}`}>
+              <DecisionBoard responding={preview?.stage === 'agent' ? preview.agent : undefined}
+                events={events} status={status} sessionId={sessionId}
+                maxRounds={props.mode === 'live' ? props.config.discussion_rounds : props.session.config.discussion_rounds} />
+            </aside>
           </div>
-        </main>
-        <SessionDivider controls={`session-transcript-${workspaceId}`} onResize={followTranscript} />
-        <aside aria-label="Decision board" className={`w-full overflow-y-auto lg:block lg:w-[calc(var(--board-width,36%)_-_0.375rem)] ${showBoard ? '' : 'hidden'}`}>
-          <DecisionBoard responding={preview?.stage === 'agent' ? preview.agent : undefined}
-            events={events} status={status} sessionId={sessionId}
-            maxRounds={props.mode === 'live' ? props.config.discussion_rounds : props.session.config.discussion_rounds} />
-        </aside>
+        </div>
       </div>
       {reply && sessionId && <ReplyDialog sessionId={sessionId} active={active} target={reply}
         names={decisionState(events).agents.map(a => a.name)} onClose={() => setReply(undefined)}
