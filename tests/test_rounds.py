@@ -6,9 +6,24 @@ from uuid import uuid4
 from langchain_core.messages import AIMessage
 
 from api import runner
+from nodes.extractor import _blocker
 
 
 class RoundTests(unittest.TestCase):
+    def test_blocker_filters_unknowns_and_normalizes_labels(self):
+        data = dict(question='Where?', impact='Booking', resolution='Vote', positions=[
+            dict(agent='Sam', stance='Oak Hall'), dict(agent='Kim', stance=' oak  hall '),
+            dict(agent='Sam', stance=None), dict(agent='Guest', stance='Elsewhere'),
+            dict(agent='Lee'), dict(agent='Lee', stance=' '), dict(agent='Lee', stance=1),
+            dict(agent=[], stance=None), None,
+        ])
+        agents = {'Sam', 'Kim', 'Lee'}
+        self.assertEqual(_blocker(data, ['Where?'], agents)['positions'], [
+            dict(agent=name, stance='Oak Hall') for name in ('Sam', 'Kim')])
+        for invalid in [None, [], dict(data, positions={}), dict(data, impact=' '),
+                        dict(data, resolution=None), dict(data, question='When?')]:
+            self.assertIsNone(_blocker(invalid, ['Where?'], agents))
+
     @patch('events._emit')
     @patch('codex_provider.CodexChat.invoke')
     def test_round_memory_and_clarification_across_models(self, invoke, emit):
@@ -16,16 +31,18 @@ class RoundTests(unittest.TestCase):
                       agents=[dict(name=name, role='Planner', persona='Check capacity.', codex_model=name)
                               for name in ('Sam', 'Kim')])
         reply = {'needs_clarification': False, 'response': 'Check both venues.'}
+        blocker = dict(question='Seats?', impact='May rule out Oak.', resolution='Check capacity.',
+                       positions=[dict(agent='Sam', stance='Oak'), dict(agent='Kim', stance=None)])
         outputs = [
             {'definition': 'Pick a venue.', 'questions': ['Where?']},
             {'needs_clarification': True, 'clarification_question': 'How many?'}, reply, reply,
             dict(summary='Still disputed.', decisions=['Accessible', ' accessible '],
-                 resolved_ids=[], new_items=['Cost?', 'Seats?']),
+                 resolved_ids=[], new_items=['Cost?', 'Seats?'], blocker=blocker),
             reply, reply,
             dict(summary='Malformed result.', decisions='Oak', resolved_ids=[1], new_items=None),
             reply, reply,
             dict(summary='Seats confirmed.', decisions=['Accessible', 'Oak'],
-                 resolved_ids=[2, 99], new_items=['Cost?', 'Timing?']),
+                 resolved_ids=[2, 99], new_items=['Cost?', 'Timing?'], blocker=blocker),
             dict(output_type='general', deliverable='Oak', summary='Venue', key_decisions=['Oak']),
         ]
         invoke.side_effect = [AIMessage(content=json.dumps(output)) for output in outputs]
@@ -43,6 +60,9 @@ class RoundTests(unittest.TestCase):
         self.assertEqual([(e['round'], e['agent']) for e in events if e['type'] == 'agent_response'],
                          [(r, name) for r in (1, 2, 3) for name in ('Sam', 'Kim')])
         first, second, third = [e for e in events if e['type'] == 'round_extraction']
+        self.assertEqual(first['blocker'], blocker)
+        self.assertNotIn('blocker', second)
+        self.assertNotIn('blocker', third)  # Seats was resolved this round.
         self.assertEqual(first['decisions_added'], ['Accessible'])
         self.assertEqual(second['items_resolved'], [])
         self.assertEqual(second['open_items'], ['Cost?', 'Seats?'])

@@ -39,6 +39,12 @@ one actionable question unless already tracked by a current open item ID. This i
 implicit tensions and disputed key questions from the original topic. If agents favor
 different options and no IDs exist, new_items MUST contain the disputed tradeoff.
 Never repeat or rephrase a tracked item. Keep at most six items total including carried items.
+- blocker: Pick the single most material question still open after resolutions and additions.
+Copy its text exactly from a retained item or new_items. Return null if none remain.
+Explain briefly what decision it affects (impact) and what evidence or choice would settle it
+(resolution). Include only agents with a stated position on this question, once each, using
+exact speaker names. Use identical short option labels for aligned agents, not individual
+summaries. Use null stance only for explicitly undecided agents. Omit unknowns and silence.
 - Respond ONLY with valid JSON — no markdown fences, no commentary.
 
 Output schema:
@@ -47,7 +53,12 @@ Output schema:
   "decisions": ["<new settled conclusion>", ...],
   "consensus": false,
   "resolved_ids": [],
-  "new_items": ["<new unresolved question>", ...]
+  "new_items": ["<new unresolved question>", ...],
+  "blocker": {
+    "question": "<exact open question>", "impact": "<why it matters>",
+    "resolution": "<what would settle it>",
+    "positions": [{"agent": "<speaker name>", "stance": "<short option label>"}]
+  }
 }
 """
 
@@ -64,7 +75,7 @@ _HUMAN_TMPL = """\
 {questions}
 
 ## Output language
-Write the summary, decisions, and open items in {language_label}.
+Write the summary, decisions, open items and blocker text in {language_label}.
 
 ## Current decision log (do not duplicate these)
 {decision_log_block}
@@ -158,6 +169,8 @@ def round_extractor_node(state: DiscussionState) -> dict:
         items_resolved=items_resolved,
         items_added=items_added,
         open_items=open_items,
+        blocker=_blocker(extracted.get("blocker"), open_items,
+                         {r["agent_name"] for r in round_responses}),
     )
 
     return {
@@ -169,6 +182,34 @@ def round_extractor_node(state: DiscussionState) -> dict:
         "open_items": open_items,
         "current_agent_index": 0,  # reset for next round
     }
+
+
+def _blocker(value: object, open_items: list[str], agents: set[str]) -> dict | None:
+    """Validate optional display data independently of round memory and consensus."""
+    if not isinstance(value, dict) or not isinstance(value.get("positions"), list):
+        return None
+    fields = ("question", "impact", "resolution")
+    if not all(isinstance(value.get(k), str) and value[k].strip() for k in fields):
+        return None
+    text = {k: value[k].strip() for k in fields}
+    if text["question"] not in open_items:
+        return None
+
+    positions = {}
+    labels = {}
+    for entry in value["positions"]:
+        if not isinstance(entry, dict) or "stance" not in entry:
+            continue
+        agent, stance = entry.get("agent"), entry["stance"]
+        if not isinstance(agent, str) or agent not in agents or agent in positions:
+            continue
+        if stance is not None:
+            if not isinstance(stance, str) or not stance.strip():
+                continue
+            stance = " ".join(stance.split())
+            stance = labels.setdefault(stance.casefold(), stance)
+        positions[agent] = {"agent": agent, "stance": stance}
+    return {**text, "positions": list(positions.values())}
 
 
 def _format_responses(responses: list[AgentResponse]) -> str:
