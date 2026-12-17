@@ -107,6 +107,11 @@ async def _run_session(
     ctx.run(streaming.live.set, True)
     try:
         pending = await loop.run_in_executor(_executor, ctx.run, operation, *args)
+        if session_id not in _sessions:
+            _checkpointer.delete_thread(session_id)
+            return
+        if ctx.run(session['controls'].parked):
+            return
         if pending is not None:
             session["interrupted"] = True
             ctx.run(ev_module.clarification_request, pending["agent_name"], pending["agent_role"],
@@ -238,6 +243,8 @@ async def stream_session(session_id: str) -> AsyncGenerator[str, None]:
         config = session.get("config") or {}
         created_at = session.get("created_at", datetime.utcnow().isoformat())
         _sessions.pop(session_id, None)
+        if session['controls'].pause == 'paused' or session['interrupted']:
+            _checkpointer.delete_thread(session_id)
         if codex := session.pop("codex", None):
             await codex.close()
 

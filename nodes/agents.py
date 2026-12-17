@@ -192,6 +192,8 @@ def agent_decide_node(state: DiscussionState) -> dict:
     """
     agent_idx = state["current_agent_index"]
     agent_cfg = state["agents_config"][agent_idx]
+    session = interventions.controls.get()
+    skip = session and session.boundary(agent_cfg["name"], state["current_round"] + int(agent_idx == 0))
     version = len(interventions.inputs())
     # Increment round on the first agent of each round
     is_first_agent = agent_idx == 0
@@ -201,14 +203,17 @@ def agent_decide_node(state: DiscussionState) -> dict:
     else:
         current_round = state["current_round"]
 
-    events.agent_thinking(agent_cfg["name"], agent_cfg["role"])
-
-    decision, tokens = _take_turn(agent_cfg, state, current_round)
-    update: dict = {"tool_log": decision.pop("tool_log", state.get("tool_log", []))}
+    update: dict = {}
     if is_first_agent:
         update["current_round"] = current_round
         update["round_version"] = version
 
+    if skip:
+        return {**update, "current_agent_draft": {"skipped": True}, "pending_clarification": None}
+
+    events.agent_thinking(agent_cfg["name"], agent_cfg["role"])
+    decision, tokens = _take_turn(agent_cfg, state, current_round)
+    update["tool_log"] = decision.pop("tool_log", state.get("tool_log", []))
     if decision["needs_clarification"]:
         clarification: ClarificationRequest = {
             "agent_name": agent_cfg["name"],
@@ -284,6 +289,19 @@ def agent_commit_node(state: DiscussionState) -> dict:
     current_round = state["current_round"]
     clarification_answer = state.get("clarification_answer")
 
+    def advance() -> dict:
+        session = interventions.controls.get()
+        agents = state["agents_config"]
+        return {
+            "agents_config": session.join(agents, current_round) if session else agents,
+            "current_agent_index": agent_idx + 1,
+            "current_agent_draft": None,
+            "current_agent_tokens": 0,
+            "clarification_answer": None,
+        }
+
+    if (state.get("current_agent_draft") or {}).get("skipped"):
+        return advance()
     if clarification_answer:
         draft, tokens = _take_turn(agent_cfg, state, current_round, clarification_answer)
         if draft["needs_clarification"]:
@@ -311,10 +329,7 @@ def agent_commit_node(state: DiscussionState) -> dict:
     return {
         "tool_log": draft.get("tool_log", state.get("tool_log", [])),
         "responses": [resp],
-        "current_agent_index": agent_idx + 1,
-        "current_agent_draft": None,
-        "current_agent_tokens": 0,
-        "clarification_answer": None,
+        **advance(),
     }
 
 

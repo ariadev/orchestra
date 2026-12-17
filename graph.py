@@ -25,6 +25,7 @@ Use build_graph(checkpointer) — runner.py supplies the singleton InMemorySaver
 from langgraph.graph import StateGraph, START, END
 
 from state import DiscussionState
+from interventions import controls
 from nodes.facilitator import facilitator_node
 from nodes.agents import agent_decide_node, agent_clarify_node, agent_commit_node
 from nodes.extractor import round_extractor_node
@@ -48,6 +49,8 @@ def _route_after_commit(state: DiscussionState) -> str:
 
 def _route_after_review(state: DiscussionState) -> str:
     if state["finish"]:
+        if session := controls.get():
+            session.expire()
         return "synthesis"
     return "agent_decide"
 
