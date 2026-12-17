@@ -91,6 +91,14 @@ Offline verification: `ORCHESTRA_LIVE_CACHE=0 .venv/bin/python -m unittest disco
 
 ---
 
+## Working in a session
+
+- **Reply or mention:** Select a passage in a completed agent turn, then choose **Reply** or **Challenge claim**. Edit the quote and use the name buttons to add @mentions. The whole panel sees the message. A mention neither schedules a turn nor guarantees an answer. The 1,500-character limit includes the header and quote.
+- **Director:** Pause before the next turn, resume, skip the next speaker once, or invite an expert by unique name and role (10 participants maximum). These controls cannot interrupt a running call and may expire if no turns remain. **Redirect** sends a challenge. Answer clarification questions in **Transcript**, not with Resume.
+- **Document:** Review sections as rounds finish. Accept or reject proposed revisions, edit the current copy, or lock a section. These choices stay in this browser for this session, not in the panel’s context or final synthesis. Use **Request improvement** on an unlocked section during discussion to send instructions. Save or cancel edits, then **Export Markdown** to keep the current copy without pending proposals. Export before leaving if storage is unavailable.
+- **Meeting:** Follow the current speaker and select a participant to filter the history. Select again to show everyone. This is a text view of the same session, not an audio call. Replay shows saved turns, not live typing.
+- **Fork discussion:** In a live or saved session, choose a completed round, optionally add an alternate direction, then select **Start fork**. The child continues independently with new model calls. Later turns, uploaded documents and local edits do not carry over. The parent stays unchanged.
+
 ## Quick start
 
 **Requirements:** Python 3.12+, Node.js, and either an OpenAI API key or a recent Codex CLI.
