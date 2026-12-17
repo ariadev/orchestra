@@ -50,16 +50,12 @@ type Props =
 export default function SessionPage(props: Props) {
   const [events, setEvents] = useState<SessionEvent[]>([])
   const [status, setStatus] = useState<SessionStatus>(
-    props.mode === 'replay' ? 'done' : 'connecting',
+    props.mode === 'replay' ? props.session.status : 'connecting',
   )
   const [agentsCollapsed, setAgentsCollapsed] = useState(false)
   const [topicDialogOpen, setTopicDialogOpen] = useState(false)
   const feedRef = useRef<HTMLDivElement>(null)
   const atBottomRef = useRef(true)
-  // Tracks discussion_rounds from session_start so the event handler (a closure)
-  // can detect the final round_extraction without stale-state issues.
-  const totalRoundsRef = useRef(0)
-
   // Replay mode: load events immediately
   useEffect(() => {
     if (props.mode === 'replay') {
@@ -75,7 +71,6 @@ export default function SessionPage(props: Props) {
       (event) => {
         setEvents(prev => [...prev, event])
         if (event.type === 'session_start') {
-          totalRoundsRef.current = event.discussion_rounds
           setStatus('framing')
         } else if (event.type === 'facilitator_framing') {
           // status stays 'framing' until round_start; skeleton disappears when this event arrives
@@ -85,12 +80,8 @@ export default function SessionPage(props: Props) {
           setStatus('awaiting_clarification')
         } else if (event.type === 'clarification_answer') {
           setStatus('running')
-        } else if (event.type === 'round_extraction') {
-          // Switch to synthesizing as soon as the last round finishes —
-          // before the synthesis LLM call begins — so the skeleton appears.
-          if (totalRoundsRef.current > 0 && event.round >= totalRoundsRef.current) {
-            setStatus('synthesizing')
-          }
+        } else if (event.type === 'review' && event.decision === 'synthesize') {
+          setStatus('synthesizing')
         } else if (event.type === 'session_end') {
           setStatus('done')
         } else if (event.type === 'error') {
@@ -320,7 +311,7 @@ function SessionStartBlock({ event }: { event: SessionStartEvent }) {
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[12px] text-[var(--c-secondary)]">
         <span>{event.agents.length} member{event.agents.length !== 1 ? 's' : ''}</span>
         <Dot />
-        <span>{event.discussion_rounds} round{event.discussion_rounds !== 1 ? 's' : ''}</span>
+        <span>up to {event.discussion_rounds} round{event.discussion_rounds !== 1 ? 's' : ''}</span>
         <Dot />
         <span>{event.agents.map(a => a.name).join(', ')}</span>
       </div>
@@ -380,7 +371,7 @@ function RoundStartBlock({ event }: { event: RoundStartEvent }) {
   return (
     <div className="flex items-center gap-3 py-4">
       <span className="text-[11px] text-[var(--c-muted)] font-mono whitespace-nowrap">
-        ▶ round {event.round}
+        ▶ round {event.round} · {event.round === 1 ? 'independent proposals' : 'debate'}
       </span>
       <div className="flex-1 border-t border-[var(--c-border-subtle)]" />
     </div>

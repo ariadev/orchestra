@@ -1,5 +1,5 @@
 import { getProvider } from './ai'
-import type { CodexChoice, ModelId, OutputType, ResponseStyle, Language, SessionEvent } from '../types'
+import type { CodexChoice, ModelId, OutputType, ResponseStyle, Language, SessionEvent, InterventionEvent } from '../types'
 
 const API_BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? ''
 
@@ -46,10 +46,18 @@ export async function createSession(payload: SessionPayload): Promise<string> {
 }
 
 export async function submitClarification(sessionId: string, answer: string): Promise<void> {
-  const res = await fetch(`${API_BASE}/sessions/${sessionId}/clarify`, {
+  return postInput(sessionId, 'clarify', { answer })
+}
+
+export function intervene(sessionId: string, kind: InterventionEvent['kind'], text: string) {
+  return postInput(sessionId, 'intervene', { kind, text })
+}
+
+async function postInput(sessionId: string, action: 'clarify' | 'intervene', payload: object) {
+  const res = await fetch(`${API_BASE}/sessions/${sessionId}/${action}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ answer }),
+    body: JSON.stringify(payload),
   })
   if (!res.ok) {
     let message = res.statusText

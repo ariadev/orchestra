@@ -466,13 +466,14 @@ export default function SetupPage({ onStart, onBack }: Props) {
         {/* ── Rounds ────────────────────────────────────────── */}
         <section className="mb-10">
           <div className="flex items-baseline justify-between mb-2">
-            <Label noMargin>Discussion rounds</Label>
+            <Label noMargin>Maximum rounds</Label>
             <div className="text-right">
               <span className="text-[13px] font-medium text-[var(--c-fg)] tabular-nums">{rounds}</span>
               <span className="text-[11px] text-[var(--c-muted-2)] ml-1.5">{ROUND_LABELS[rounds]}</span>
             </div>
           </div>
           <input
+            aria-label="Maximum rounds"
             type="range"
             min={1}
             max={5}
@@ -491,6 +492,9 @@ export default function SetupPage({ onStart, onBack }: Props) {
               </span>
             ))}
           </div>
+          <p className="mt-3 text-xs leading-relaxed text-[var(--c-secondary)]">
+            Members propose independently in round 1, then debate in later rounds. Strong consensus ends discussion early.
+          </p>
         </section>
 
         {/* ── Error ─────────────────────────────────────────── */}

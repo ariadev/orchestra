@@ -72,9 +72,28 @@ export interface AgentResponseEvent {
   agent: string
   role: string
   content: string
+  // These fields are absent from older replays.
+  proposal?: string
+  argument?: string
+  challenge?: string
+  revision?: string
   round: number
   model: string
   tokens: number
+  ts: string
+}
+
+export interface InterventionEvent {
+  type: 'intervention'
+  kind: 'challenge' | 'constraint' | 'vote'
+  text: string
+  ts: string
+}
+
+export interface VoteResultEvent {
+  type: 'vote_result'
+  round: number
+  ballots: Array<{ agent: string; choice: string | null; reason: string }>
   ts: string
 }
 
@@ -164,6 +183,8 @@ export type SessionEvent = { usage?: SessionUsage } & (
   | AgentResponseEvent
   | RoundEndEvent
   | RoundExtractionEvent
+  | InterventionEvent
+  | VoteResultEvent
   | ReviewEvent
   | ClarificationRequestEvent
   | ClarificationAnswerEvent
