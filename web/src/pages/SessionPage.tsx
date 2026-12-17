@@ -1,3 +1,4 @@
+import { DecisionBoard, Intervention, VoteResult } from './DecisionBoard'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -54,6 +55,7 @@ export default function SessionPage(props: Props) {
   )
   const [agentsCollapsed, setAgentsCollapsed] = useState(false)
   const [topicDialogOpen, setTopicDialogOpen] = useState(false)
+  const [showBoard, setShowBoard] = useState(false)
   const feedRef = useRef<HTMLDivElement>(null)
   const atBottomRef = useRef(true)
   // Replay mode: load events immediately
@@ -98,7 +100,7 @@ export default function SessionPage(props: Props) {
     if (atBottomRef.current && feedRef.current) {
       feedRef.current.scrollTop = feedRef.current.scrollHeight
     }
-  }, [events])
+  }, [events, showBoard])
 
   function handleScroll() {
     const el = feedRef.current
@@ -131,9 +133,9 @@ export default function SessionPage(props: Props) {
   const dir = language === 'persian' ? 'rtl' : 'ltr'
 
   return (
-    <div className="h-screen flex flex-col bg-[var(--c-bg)] overflow-hidden relative">
+    <div className="h-dvh flex flex-col bg-[var(--c-bg)] overflow-hidden relative">
       {/* ── Header ─────────────────────────────────────────── */}
-      <header className="border-b border-[var(--c-border)] h-12 px-5 flex items-center gap-4 shrink-0">
+      <header className="border-b border-[var(--c-border)] h-12 px-3 sm:px-5 flex items-center gap-2 sm:gap-4 shrink-0">
         <button
           onClick={props.onBack}
           className="text-[var(--c-muted-2)] flex items-center gap-1.5 shrink-0 hover:text-[var(--c-secondary)] transition-colors"
@@ -182,57 +184,73 @@ export default function SessionPage(props: Props) {
       )}
 
       {/* ── Event feed ─────────────────────────────────────── */}
-      <div ref={feedRef} onScroll={handleScroll} className="flex-1 overflow-y-auto">
-        <div dir={dir} className="max-w-[680px] mx-auto px-5 py-5">
-          {status === 'connecting' && events.length === 0 && (
-            <p className="text-[12px] text-[var(--c-muted-2)] py-4">Connecting to session…</p>
-          )}
+      <nav className="grid grid-cols-2 lg:hidden border-b border-[var(--c-border)] text-xs">
+        {['Transcript', 'Decision board'].map((tab, i) => (
+          <button key={tab} aria-pressed={showBoard === Boolean(i)} onClick={() => setShowBoard(Boolean(i))}
+            className="py-3 text-[var(--c-secondary)] aria-pressed:text-[var(--c-fg)] aria-pressed:bg-[var(--c-surface)]">
+            {tab}{!i && status === 'awaiting_clarification' && ' · Reply needed'}
+          </button>
+        ))}
+      </nav>
+      <div className="flex flex-1 min-h-0">
+        <main className={`relative min-w-0 flex-1 lg:block ${showBoard ? 'hidden' : ''}`}>
+          <div ref={feedRef} onScroll={handleScroll} className="h-full overflow-y-auto [overflow-wrap:anywhere]">
+            <div dir={dir} className="max-w-[680px] mx-auto px-5 py-5">
+              {status === 'connecting' && events.length === 0 && (
+                <p className="text-[12px] text-[var(--c-muted-2)] py-4">Connecting to session…</p>
+              )}
 
-          {visibleEvents.map((event, i) => (
-            <EventBlock
-              key={i}
-              event={event}
-              collapsed={agentsCollapsed}
-              sessionId={sessionId}
-              allEvents={events}
-              dir={dir}
-              title={title}
-            />
-          ))}
+              {visibleEvents.map((event, i) => (
+                <EventBlock
+                  key={i}
+                  event={event}
+                  collapsed={agentsCollapsed}
+                  sessionId={sessionId}
+                  allEvents={events}
+                  dir={dir}
+                  title={title}
+                />
+              ))}
 
-          {status === 'framing' &&
-            props.mode === 'live' &&
-            !events.some(e => e.type === 'facilitator_framing') && (
-            <FramingSkeleton />
-          )}
+              {status === 'framing' &&
+                props.mode === 'live' &&
+                !events.some(e => e.type === 'facilitator_framing') && (
+                <FramingSkeleton />
+              )}
 
-          {status === 'synthesizing' &&
-            props.mode === 'live' &&
-            !events.some(e => e.type === 'synthesis') && (
-            <SynthesisSkeleton />
-          )}
+              {status === 'synthesizing' &&
+                props.mode === 'live' &&
+                !events.some(e => e.type === 'synthesis') && (
+                <SynthesisSkeleton />
+              )}
 
-          {status === 'done' && <div className="h-16" />}
-        </div>
+              <div className="h-16" />
+            </div>
+          </div>
+
+          {/* ── Floating collapse toggle ────────────────────────── */}
+          <div className="absolute bottom-5 left-0 right-0 flex justify-center pointer-events-none">
+            <button
+              onClick={() => setAgentsCollapsed(v => !v)}
+              className="pointer-events-auto flex items-center gap-1.5 text-[11px] text-[var(--c-muted-2)] border border-[var(--c-border)] bg-[var(--c-bg-alpha)] backdrop-blur-sm rounded-full px-4 py-1.5 hover:text-[var(--c-secondary)] hover:border-[var(--c-muted)] transition-colors"
+            >
+              {agentsCollapsed
+                ? <><Eye size={13} className="shrink-0" /><span>expand responses</span></>
+                : <><EyeOff size={13} className="shrink-0" /><span>collapse responses</span></>
+              }
+            </button>
+          </div>
+        </main>
+        <aside aria-label="Decision board" className={`w-full overflow-y-auto lg:block lg:w-[36%] lg:max-w-md lg:border-l border-[var(--c-border)] ${showBoard ? '' : 'hidden'}`}>
+          <DecisionBoard events={events} status={status} sessionId={sessionId}
+            maxRounds={props.mode === 'live' ? props.config.discussion_rounds : props.session.discussion_rounds} />
+        </aside>
       </div>
-
       {/* ── Topic dialog ───────────────────────────────────── */}
       {subtitle && topicDialogOpen && (
         <TopicDialog topic={subtitle} dir={dir} onClose={() => setTopicDialogOpen(false)} />
       )}
 
-      {/* ── Floating collapse toggle ────────────────────────── */}
-      <div className="absolute bottom-5 left-0 right-0 flex justify-center pointer-events-none">
-        <button
-          onClick={() => setAgentsCollapsed(v => !v)}
-          className="pointer-events-auto flex items-center gap-1.5 text-[11px] text-[var(--c-muted-2)] border border-[var(--c-border)] bg-[var(--c-bg-alpha)] backdrop-blur-sm rounded-full px-4 py-1.5 hover:text-[var(--c-secondary)] hover:border-[var(--c-muted)] transition-colors"
-        >
-          {agentsCollapsed
-            ? <><Eye size={13} className="shrink-0" /><span>expand responses</span></>
-            : <><EyeOff size={13} className="shrink-0" /><span>collapse responses</span></>
-          }
-        </button>
-      </div>
     </div>
   )
 }
@@ -281,6 +299,8 @@ interface EventBlockProps {
 
 function EventBlock({ event, collapsed, sessionId, allEvents, dir, title }: EventBlockProps) {
   switch (event.type) {
+    case 'intervention':          return <Intervention event={event} />
+    case 'vote_result':           return <VoteResult event={event} />
     case 'session_start':         return <SessionStartBlock event={event} />
     case 'facilitator_framing':   return <FramingBlock event={event} />
     case 'round_start':           return <RoundStartBlock event={event} />

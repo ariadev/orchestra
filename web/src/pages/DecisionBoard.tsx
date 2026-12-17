@@ -1,0 +1,144 @@
+import { useState } from 'react'
+import { CheckCircle2, CircleHelp, PanelsTopLeft, Vote } from 'lucide-react'
+import type { InterventionEvent, SessionEvent, SessionStatus, VoteResultEvent } from '../types'
+import { decisionState, tally } from '../lib/decisionState'
+import { intervene } from '../lib/api'
+
+const card = 'mb-3 rounded-lg border border-[var(--c-border)] p-3 text-xs leading-relaxed text-[var(--c-body)] [overflow-wrap:anywhere]'
+const label = 'flex items-center gap-2 text-xs font-semibold text-[var(--c-fg)]'
+const note = 'text-[11px] leading-relaxed text-[var(--c-secondary)]'
+
+export function Intervention({ event }: { event: InterventionEvent }) {
+  return (
+    <div className={`${card} bg-[var(--c-surface)]`}>
+      <div className={label}>You · {event.kind === 'vote' ? 'Vote requested' : event.kind}</div>
+      {event.text && <p dir="auto" className="mt-1 whitespace-pre-wrap">{event.text}</p>}
+    </div>
+  )
+}
+
+export function VoteResult({ event }: { event: VoteResultEvent }) {
+  return (
+    <div className={card}>
+      <h3 className={label}><Vote size={15} /> Vote results · Round {event.round}</h3>
+      {tally(event).map(([choice, count]) => (
+        <div key={JSON.stringify(choice)} className="my-2">
+          <div className="flex justify-between gap-2"><bdi>{choice ?? 'Abstain'}</bdi><strong>{count}</strong></div>
+          <div className="mt-1 rounded-full bg-[var(--c-border)]">
+            <div className="h-1 rounded-full bg-[var(--c-secondary)]" style={{ width: `${100 * count / event.ballots.length}%` }} />
+          </div>
+        </div>
+      ))}
+      <details className={note}>
+        <summary className="cursor-pointer">Ballots & reasons ({event.ballots.length})</summary>
+        {event.ballots.map(({ agent, choice, reason }, i) => (
+          <div key={i} className="mt-2">
+            <strong>{agent} → {choice ?? 'Abstain'}</strong>
+            <p dir="auto">{reason}</p>
+          </div>
+        ))}
+      </details>
+    </div>
+  )
+}
+
+function Composer({ sessionId, pending, results }: { sessionId: string; pending: boolean; results: number }) {
+  const [kind, setKind] = useState<'challenge' | 'constraint'>('challenge')
+  const [text, setText] = useState('')
+  const [sending, setSending] = useState(false)
+  const [error, setError] = useState('')
+  // Bridge the gap between HTTP acceptance and the corresponding stream event.
+  const [requestedAt, setRequestedAt] = useState<number>()
+  const waiting = pending || requestedAt === results
+
+  async function send(action: InterventionEvent['kind']) {
+    if (sending || (action === 'vote' ? waiting : !text.trim())) return
+    setSending(true)
+    setError('')
+    try {
+      await intervene(sessionId, action, action === 'vote' ? '' : text.trim())
+      if (action === 'vote') setRequestedAt(results)
+      else setText('')
+    } catch (err) {
+      setError(err instanceof Error && err.message || 'Could not send. Please try again.')
+    } finally {
+      setSending(false)
+    }
+  }
+
+  return (
+    <fieldset disabled={sending} className={`${card} bg-[var(--c-surface)] min-w-0`}>
+      <div className="flex gap-1 mb-2">
+        {(['challenge', 'constraint'] as const).map(option => (
+          <button key={option} aria-pressed={kind === option} onClick={() => setKind(option)}
+            className="capitalize rounded px-3 py-1.5 text-[var(--c-secondary)] aria-pressed:bg-[var(--c-bg)] aria-pressed:text-[var(--c-fg)]">
+            {option}
+          </button>
+        ))}
+      </div>
+      <textarea dir="auto" aria-label={kind} maxLength={1500} rows={3} value={text} onChange={e => setText(e.target.value)}
+        placeholder={kind === 'challenge' ? 'Which assumption should the team revisit?' : 'What must the solution respect?'}
+        className="block w-full resize-y rounded border border-[var(--c-border)] bg-[var(--c-bg)] p-2 focus:border-[var(--c-secondary)]" />
+      <div className="flex flex-wrap items-center gap-2 my-2">
+        <button disabled={waiting} onClick={() => send('vote')} className="flex items-center gap-1 py-2 disabled:opacity-60">
+          <Vote size={14} /> {waiting ? 'Vote pending' : 'Call a vote'}
+        </button>
+        <span className={`${note} ml-auto`}>{text.length}/1500</span>
+        <button disabled={!text.trim()} onClick={() => send(kind)} className="bg-[var(--c-inv-bg)] text-[var(--c-inv-fg)] rounded px-3 py-1.5 disabled:opacity-40">Send</button>
+      </div>
+      <p className={note}>Votes run at round end. Input before final review informs synthesis, even in the last round.</p>
+      {error && <p role="alert" className="text-[var(--c-error)] mt-2">{error}</p>}
+    </fieldset>
+  )
+}
+
+interface Props {
+  events: SessionEvent[]
+  sessionId?: string
+  status: SessionStatus
+  maxRounds: number
+}
+
+export function DecisionBoard({ events, sessionId, status, maxRounds }: Props) {
+  const { round, review, settled, questions, proposals, interventions, votes, pending } = decisionState(events)
+  const active = status === 'framing' || status === 'running' || status === 'awaiting_clarification'
+  return (
+    <div className="p-4 max-w-xl mx-auto [overflow-wrap:anywhere]">
+      <div className="flex items-center justify-between gap-2 mb-4">
+        <h2 className={label}><PanelsTopLeft size={16} />Decision board</h2>
+        <span className={`${note} font-mono`}>{round ? `Round ${round} / ${maxRounds}` : `Max ${maxRounds} rounds`}</span>
+      </div>
+      {sessionId && active && <Composer sessionId={sessionId} pending={pending} results={votes.length} />}
+      {review && <div className={`${note} mb-4`}>
+        <strong>Round {review.round} review · {review.decision}</strong>
+        <p dir="auto">{review.reason}</p>
+      </div>}
+      {votes.slice().reverse().map(event => <VoteResult key={event.ts} event={event} />)}
+      {interventions.length > 0 && <details className="mb-3" open>
+        <summary className="cursor-pointer text-xs font-semibold mb-2">Interventions · {interventions.length}</summary>
+        {interventions.slice().reverse().map((event, i) => <Intervention key={i} event={event} />)}
+      </details>}
+      {[
+        { title: 'Settled choices', items: settled, Icon: CheckCircle2 },
+        { title: 'Open questions', items: questions, Icon: CircleHelp },
+      ].map(({ title, items, Icon }) => (
+        <section className={card} key={title}>
+          <h3 className={label}><Icon size={14} />{title}<span className={`${note} ml-auto`}>{items.length}</span></h3>
+          {items.map((item, i) => <p key={i} dir="auto" className="mt-2 pt-2 border-t border-[var(--c-border-subtle)]">{item}</p>)}
+          {!items.length && <p className={`${note} mt-1`}>None recorded</p>}
+        </section>
+      ))}
+      <h3 className={`${label} mt-5 mb-2`}>Proposals & reasons · {proposals.length}</h3>
+      {!proposals.length && <p className={note}>No structured proposals yet.</p>}
+      {proposals.reverse().map(event => (
+        <article key={`${event.round}-${event.agent}`} className={card}>
+          <div className={label}>{event.agent}<span className={`${note} ml-auto shrink-0`}>Round {event.round}</span></div>
+          {event.proposal && <p dir="auto" className="mt-1">{event.proposal}</p>}
+          {[['Reason', event.argument], ['Challenge', event.challenge], ['Revision', event.revision]].map(([title, value]) => value && (
+            <div className={`${note} mt-2`} key={title}><strong>{title}</strong><p dir="auto">{value}</p></div>
+          ))}
+        </article>
+      ))}
+    </div>
+  )
+}
