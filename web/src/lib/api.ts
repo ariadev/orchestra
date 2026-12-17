@@ -1,5 +1,5 @@
 import { getProvider } from './ai'
-import type { CodexChoice, ModelId, OutputType, ResponseStyle, Language, SessionEvent, InterventionEvent } from '../types'
+import type { ToolOptions, CodexChoice, ModelId, OutputType, ResponseStyle, Language, SessionEvent, InterventionEvent } from '../types'
 
 const API_BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? ''
 
@@ -11,6 +11,7 @@ interface AgentPayload extends CodexChoice {
 }
 
 interface SessionPayload extends CodexChoice {
+  tools?: ToolOptions
   topic: string
   agents: AgentPayload[]
   discussion_rounds: number

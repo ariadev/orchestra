@@ -180,6 +180,7 @@ export type SessionEvent = { usage?: SessionUsage } & (
   | FacilitatorFramingEvent
   | RoundStartEvent
   | AgentThinkingEvent
+  | ToolActivityEvent
   | AgentResponseEvent
   | RoundEndEvent
   | RoundExtractionEvent
@@ -225,4 +226,27 @@ export interface SavedSession extends SavedSessionSummary {
     language?: string
   }
   events: SessionEvent[]
+}
+
+export interface ToolOptions {
+  enabled: boolean
+  web: boolean
+  analysis: boolean
+  max_per_turn: number
+  max_per_session: number
+  documents: { name: string; data: string }[]
+}
+
+export interface ToolActivityEvent {
+  type: 'tool_activity'
+  id: string
+  agent_name: string
+  round: number
+  tool: string
+  query: string
+  status: 'started' | 'success' | 'error'
+  content?: string
+  source?: string
+  chart?: { labels: string[]; values: number[]; title: string }
+  ts: string
 }

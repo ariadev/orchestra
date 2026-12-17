@@ -1,3 +1,4 @@
+import { ToolSetup, defaultTools } from './Tools'
 import { useEffect, useRef, useState } from 'react'
 import { createSession } from '../lib/api'
 import { generatePersona, suggestAgents, useProvider, type SuggestedAgent } from '../lib/ai'
@@ -68,6 +69,7 @@ export default function SetupPage({ onStart, onBack }: Props) {
   const [responseStyle, setResponseStyle] = useState<ResponseStyle>('normal')
   const [language, setLanguage] = useState<Language>('english')
   const [rounds, setRounds] = useState(3)
+  const [tools, setTools] = useState(defaultTools)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -256,6 +258,7 @@ export default function SetupPage({ onStart, onBack }: Props) {
         discussion_rounds: rounds,
       }
       const sessionId = await createSession({
+        ...(tools.enabled && { tools }),
         ...config,
         agents: config.agents.map(({ id: _id, ...agent }) => agent),
       })
@@ -500,6 +503,8 @@ export default function SetupPage({ onStart, onBack }: Props) {
             Members propose independently in round 1, then debate in later rounds. Strong consensus ends discussion early.
           </p>
         </section>
+
+        <ToolSetup tools={tools} onChange={setTools} disabled={loading} />
 
         {/* ── Error ─────────────────────────────────────────── */}
         {error && (

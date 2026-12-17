@@ -1,3 +1,4 @@
+import { ToolActivity } from './Tools'
 import { DecisionBoard, Intervention, VoteResult } from './DecisionBoard'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
@@ -328,6 +329,7 @@ interface EventBlockProps {
 
 function EventBlock({ event, collapsed, sessionId, allEvents, dir, title }: EventBlockProps) {
   switch (event.type) {
+    case 'tool_activity':         return <ToolActivity event={event} />
     case 'intervention':          return <Intervention event={event} />
     case 'vote_result':           return <VoteResult event={event} />
     case 'session_start':         return <SessionStartBlock event={event} />
