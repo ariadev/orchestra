@@ -3,6 +3,8 @@ import { DecisionBoard, Intervention, VoteResult } from './DecisionBoard'
 import { nextPreview, type Preview } from '../lib/preview'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { SessionDivider } from './SessionDivider'
+import { ReplyDialog, type ReplyTarget } from './ReplyDialog'
+import { decisionState } from '../lib/decisionState'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { retrySynthesis, streamSession, submitClarification } from '../lib/api'
@@ -81,6 +83,13 @@ export default function SessionPage(props: Props) {
   const [agentsCollapsed, setAgentsCollapsed] = useState(false)
   const [topicDialogOpen, setTopicDialogOpen] = useState(false)
   const [showBoard, setShowBoard] = useState(false)
+  const [reply, setReply] = useState<ReplyTarget>()
+  const [replySent, setReplySent] = useState(false)
+  useEffect(() => {
+    if (!replySent) return
+    const timer = window.setTimeout(() => setReplySent(false), 3500)
+    return () => clearTimeout(timer)
+  }, [replySent])
   const feedRef = useRef<HTMLDivElement>(null)
   const atBottomRef = useRef(true)
   // Replay mode: load events immediately
@@ -177,6 +186,7 @@ export default function SessionPage(props: Props) {
   const usage = events[events.length - 1]?.usage
   const legacyTokens = usage ? 0 : events.reduce((sum, e) => sum + ('tokens' in e ? e.tokens || 0 : 0), 0)
   const sessionId = props.mode === 'live' ? props.sessionId : undefined
+  const active = !!sessionId && ['framing', 'running', 'awaiting_clarification'].includes(status)
   const topic = props.mode === 'replay' ? props.session.topic : props.config.topic
   const framing = events.find((e): e is FacilitatorFramingEvent => e.type === 'facilitator_framing')
   const name = props.mode === 'replay' ? props.session.name : framing?.title
@@ -261,6 +271,7 @@ export default function SessionPage(props: Props) {
                   key={i}
                   event={event}
                   collapsed={agentsCollapsed}
+                  onReply={active ? setReply : undefined}
                   sessionId={sessionId}
                   allEvents={events}
                   dir={dir}
@@ -324,6 +335,10 @@ export default function SessionPage(props: Props) {
             maxRounds={props.mode === 'live' ? props.config.discussion_rounds : props.session.config.discussion_rounds} />
         </aside>
       </div>
+      {reply && sessionId && <ReplyDialog sessionId={sessionId} active={active} target={reply}
+        names={decisionState(events).agents.map(a => a.name)} onClose={() => setReply(undefined)}
+        onSent={() => { setReply(undefined); setReplySent(true) }} />}
+      {replySent && <div role="status" className="absolute bottom-5 left-1/2 -translate-x-1/2 z-20 rounded-lg bg-[var(--c-inv-bg)] text-[var(--c-inv-fg)] px-4 py-2 text-xs">Reply sent to the discussion</div>}
       {/* ── Topic dialog ───────────────────────────────────── */}
       {subtitle && topicDialogOpen && (
         <TopicDialog topic={subtitle} dir={dir} onClose={() => setTopicDialogOpen(false)} />
@@ -368,6 +383,7 @@ function TopicDialog({ topic, onClose, dir }: { topic: string; dir: string, onCl
 
 interface EventBlockProps {
   event: SessionEvent
+  onReply?: (target: ReplyTarget) => void
   collapsed: boolean
   sessionId?: string
   allEvents: SessionEvent[]
@@ -375,7 +391,7 @@ interface EventBlockProps {
   title: string
 }
 
-const EventBlock = memo(function EventBlock({ event, collapsed, sessionId, allEvents, dir, title }: EventBlockProps) {
+const EventBlock = memo(function EventBlock({ event, collapsed, sessionId, allEvents, dir, title, onReply }: EventBlockProps) {
   switch (event.type) {
     case 'tool_activity':         return <ToolActivity event={event} />
     case 'intervention':          return <Intervention event={event} />
@@ -384,7 +400,7 @@ const EventBlock = memo(function EventBlock({ event, collapsed, sessionId, allEv
     case 'facilitator_framing':   return <FramingBlock event={event} />
     case 'round_start':           return <RoundStartBlock event={event} />
     case 'agent_thinking':        return <ThinkingBlock event={event} />
-    case 'agent_response':        return <AgentBlock event={event} collapsed={collapsed} />
+    case 'agent_response':        return <AgentBlock event={event} collapsed={collapsed} onReply={onReply} />
     case 'round_end':             return null
     case 'round_extraction':      return <ExtractionBlock event={event} />
     case 'review':                return <ReviewBlock event={event} />
@@ -490,7 +506,14 @@ function ThinkingBlock({ event }: { event: AgentThinkingEvent }) {
   )
 }
 
-function AgentBlock({ event, collapsed }: { event: AgentResponseEvent; collapsed: boolean }) {
+function AgentBlock({ event, collapsed, onReply }: { event: AgentResponseEvent; collapsed: boolean; onReply?: EventBlockProps['onReply'] }) {
+  const body = useRef<HTMLDivElement>(null)
+  function respond(challenge: boolean) {
+    const range = window.getSelection()
+    const selection = range && body.current?.contains(range.anchorNode) && body.current.contains(range.focusNode)
+      ? range.toString().trim() : undefined
+    onReply?.({ response: event, selection, challenge })
+  }
   return (
     <div className={`ps-3 border-s-2 border-[var(--c-border)] mb-2 ${collapsed ? 'py-2' : 'py-4'}`}>
       <div className={`flex items-baseline gap-2 ${collapsed ? '' : 'mb-2.5'}`}>
@@ -501,10 +524,15 @@ function AgentBlock({ event, collapsed }: { event: AgentResponseEvent; collapsed
         </span>
       </div>
       {!collapsed && (
-        <div className="prose-session">
+        <div ref={body} className="prose-session">
           <ReactMarkdown remarkPlugins={[remarkGfm]}>{event.content}</ReactMarkdown>
         </div>
       )}
+      {onReply && <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-[var(--c-secondary)]" onMouseDown={e => e.preventDefault()}>
+        <button className="py-1 hover:underline" onClick={() => respond(false)}>Reply</button>
+        <button className="py-1 hover:underline" onClick={() => respond(true)}>Challenge claim</button>
+        {!collapsed && <span className="text-[11px]">Select text to quote it</span>}
+      </div>}
     </div>
   )
 }

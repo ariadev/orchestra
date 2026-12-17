@@ -87,7 +87,7 @@ export interface AgentResponseEvent {
 
 export interface InterventionEvent {
   type: 'intervention'
-  kind: 'challenge' | 'constraint' | 'vote'
+  kind: 'challenge' | 'constraint' | 'reply' | 'vote'
   text: string
   ts: string
 }

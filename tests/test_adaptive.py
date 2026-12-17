@@ -50,6 +50,8 @@ class AdaptiveTests(unittest.IsolatedAsyncioTestCase):
                 if event['type'] == 'clarification_request':
                     for body, code in [({'kind': 'constraint', 'text': ' '}, 422),
                                        ({'kind': 'challenge', 'text': 'Check price'}, 202),
+                                       ({'kind': 'reply', 'text': '  '}, 422),
+                                       ({'kind': 'reply', 'text': '@A: can @B confirm access?'}, 202),
                                        ({'kind': 'constraint', 'text': 'Must seat 27'}, 202),
                                        ({'kind': 'vote'}, 202), ({'kind': 'vote'}, 409)]:
                         self.assertEqual((await client.post(url, json=body)).status_code, code)
@@ -68,5 +70,7 @@ class AdaptiveTests(unittest.IsolatedAsyncioTestCase):
         for call in calls[2:]:
             self.assertIn('Must seat 27', call.args[1][-1].content)
             self.assertIn('Check price', call.args[1][-1].content)
+            self.assertIn('reply: @A: can @B confirm access?', call.args[1][-1].content)
+            self.assertIn('respond directly', call.args[1][-1].content)
         self.assertIn('Advisory votes', calls[-1].args[1][-1].content)
         self.assertEqual([json.loads(e) for e in save.call_args.args[3]], events)

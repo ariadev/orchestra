@@ -116,12 +116,12 @@ class ClarifyRequest(BaseModel):
 
 
 class InterventionRequest(BaseModel):
-    kind: Literal['constraint', 'challenge', 'vote']
+    kind: Literal['constraint', 'challenge', 'reply', 'vote']
     text: str = Field(default='', max_length=1500)
 
     @model_validator(mode='after')
     def check_text(self):
         self.text = self.text.strip()
         if self.kind != 'vote' and not self.text:
-            raise ValueError('Provide a challenge or constraint.')
+            raise ValueError('Provide a message for this intervention.')
         return self
