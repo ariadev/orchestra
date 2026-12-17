@@ -146,7 +146,17 @@ export interface ErrorEvent {
   ts: string
 }
 
-export type SessionEvent =
+export interface SessionUsage {
+  calls: number
+  missing_calls: number
+  input_tokens: number
+  output_tokens: number
+  total_tokens: number
+  cached_input_tokens: number
+  missing_cache_calls: number
+}
+
+export type SessionEvent = { usage?: SessionUsage } & (
   | SessionStartEvent
   | FacilitatorFramingEvent
   | RoundStartEvent
@@ -160,6 +170,7 @@ export type SessionEvent =
   | SynthesisEvent
   | SessionEndEvent
   | ErrorEvent
+)
 
 export type SessionStatus =
   | 'connecting'

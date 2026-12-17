@@ -1,4 +1,5 @@
 """Text-only Codex adapter. The server CLI owns login storage and refresh."""
+from contextvars import ContextVar
 import json
 import os
 from pathlib import Path
@@ -6,6 +7,10 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 from langchain_core.messages import AIMessage, BaseMessage
+
+
+# Keep the CLI environment prefix stable without sharing files between sessions.
+session_cwd: ContextVar[str | None] = ContextVar('session_cwd', default=None)
 
 
 class CodexError(RuntimeError):
@@ -55,11 +60,20 @@ class CodexChat:
                         'hooks', 'multi_agent', 'image_generation'):
             args.extend(['--disable', feature])
         with TemporaryDirectory() as folder:
+            # Replace the coding-agent preamble, not the discussion's role instructions.
+            instructions = Path(folder) / 'discussion.md'
+            instructions.write_text(
+                'You are a text-only discussion assistant. Answer the supplied conversation '
+                'directly. Never use tools. Follow the supplied system message and output format.',
+                encoding='utf-8',
+            )
+            args.extend(['-c', 'model_instructions_file=' + json.dumps(str(instructions)),
+                         '-c', 'features.skip_host_skill_discovery=true'])
             if schema:
                 path = Path(folder) / 'schema.json'
                 path.write_text(json.dumps(schema), encoding='utf-8')
                 args.extend(['--output-schema', str(path)])
-            result = _run([*args, '-'], timeout=180, input=prompt, cwd=folder)
+            result = _run([*args, '-'], timeout=180, input=prompt, cwd=session_cwd.get() or folder)
         if result.returncode:
             # CLI diagnostics may include private account information or prompt text.
             raise CodexError('Codex request failed. Check server CLI version, login, model access and usage limits.')
@@ -80,6 +94,8 @@ class CodexChat:
                 counts = event['usage']
                 inputs, outputs = counts['input_tokens'], counts['output_tokens']
                 usage = dict(input_tokens=inputs, output_tokens=outputs, total_tokens=inputs + outputs)
+                if counts.get('cached_input_tokens') is not None:
+                    usage['input_token_details'] = {'cache_read': counts['cached_input_tokens']}
         if not text:
             raise CodexError('Codex returned no response.')
         return AIMessage(content=text, usage_metadata=usage)

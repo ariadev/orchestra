@@ -110,7 +110,9 @@ def round_extractor_node(state: DiscussionState) -> dict:
         ),
     ]
 
-    raw = llm.invoke(messages).content
+    result = llm.invoke(messages)
+    events.record_usage(result)
+    raw = result.content
     extracted = _parse(raw)
 
     previous_items = set(state["open_items"])

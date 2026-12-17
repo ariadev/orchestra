@@ -3,6 +3,7 @@ import asyncio
 import contextvars
 import json
 import uuid
+from tempfile import TemporaryDirectory
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from typing import AsyncGenerator
@@ -12,7 +13,7 @@ from langgraph.types import Command
 
 import events as ev_module
 from graph import build_graph
-from codex_provider import CodexChat
+from codex_provider import CodexChat, session_cwd
 from state import DiscussionState
 from api import db
 
@@ -71,9 +72,20 @@ async def start_session(session_id: str, config: dict) -> None:
     if session is None:
         return
     session["config"] = config
+    if config.get("provider") == "codex":
+        session["workspace"] = TemporaryDirectory()
 
     loop = asyncio.get_running_loop()
     asyncio.create_task(_run_session(session_id, config, loop))
+
+
+def _session_context(session: dict, loop: asyncio.AbstractEventLoop) -> contextvars.Context:
+    ctx = contextvars.copy_context()
+    ctx.run(ev_module._queue_ctx.set, (session["queue"], loop))
+    ctx.run(ev_module.usage_ctx.set, session.setdefault("usage", {}))
+    if workspace := session.get("workspace"):
+        ctx.run(session_cwd.set, workspace.name)
+    return ctx
 
 
 async def _run_session(
@@ -85,11 +97,7 @@ async def _run_session(
     session = _sessions.get(session_id)
     if session is None:
         return
-    queue = session["queue"]
-
-    token = ev_module._queue_ctx.set((queue, loop))
-    ctx = contextvars.copy_context()
-    ev_module._queue_ctx.reset(token)
+    ctx = _session_context(session, loop)
 
     completed = False
     try:
@@ -97,7 +105,7 @@ async def _run_session(
             _executor, ctx.run, _execute_graph, config, session_id
         )
     except Exception as exc:  # noqa: BLE001
-        _emit_error(queue, loop, str(exc))
+        ctx.run(ev_module.error, str(exc))
         completed = True
 
     if completed:
@@ -127,11 +135,7 @@ async def _resume_session(
     session = _sessions.get(session_id)
     if session is None:
         return
-    queue = session["queue"]
-
-    token = ev_module._queue_ctx.set((queue, loop))
-    ctx = contextvars.copy_context()
-    ev_module._queue_ctx.reset(token)
+    ctx = _session_context(session, loop)
 
     completed = False
     try:
@@ -139,7 +143,7 @@ async def _resume_session(
             _executor, ctx.run, _resume_graph, session_id, answer
         )
     except Exception as exc:  # noqa: BLE001
-        _emit_error(queue, loop, str(exc))
+        ctx.run(ev_module.error, str(exc))
         completed = True
 
     if completed:
@@ -154,6 +158,8 @@ async def _finalize_session(session_id: str) -> None:
     session = _sessions.get(session_id)
     if session is None:
         return
+    if workspace := session.pop("workspace", None):
+        workspace.cleanup()
     await session["queue"].put(None)
 
 
@@ -180,6 +186,7 @@ def _execute_graph(config: dict, session_id: str) -> bool:
     ev_module.session_start(topic, agents_config, discussion_rounds)
 
     initial_state: DiscussionState = {
+        "session_id": session_id,
         "provider": config.get("provider", "openai"),
         "codex_model": config.get("codex_model"),
         "codex_effort": config.get("codex_effort"),
@@ -220,11 +227,6 @@ def _resume_graph(session_id: str, answer: str) -> bool:
     graph_config = {"configurable": {"thread_id": session_id}}
     result = graph.invoke(Command(resume=answer), graph_config)
     return "__interrupt__" not in result
-
-
-def _emit_error(queue: asyncio.Queue, loop: asyncio.AbstractEventLoop, message: str) -> None:
-    payload = json.dumps({"type": "error", "message": message, "ts": datetime.utcnow().isoformat()})
-    loop.call_soon_threadsafe(queue.put_nowait, payload)
 
 
 async def stream_session(session_id: str) -> AsyncGenerator[str, None]:

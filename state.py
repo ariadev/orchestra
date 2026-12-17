@@ -66,6 +66,7 @@ Provider = Literal["openai", "codex"]
 
 
 class DiscussionState(CodexSelection):
+    session_id: str
     provider: Provider
     topic: str
     agents_config: List[AgentConfig]

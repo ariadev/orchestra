@@ -96,6 +96,14 @@ to API billing. Credentials stay with the CLI, which must be on the server’s `
 Keep this unauthenticated service private: anyone with API access can spend the server account’s credits.
 For a separate frontend origin, set `ORCHESTRA_WEB_ORIGINS` to a comma-separated list of trusted origins.
 
+**Session usage:** Live and replay views show cumulative model calls and tokens for framing,
+agent turns (including clarifications), round extraction and synthesis. Setup suggestions and
+automatic session naming are separate. Cached tokens are part of input, not additional tokens.
+The percentage is cached input divided by total input, not the fraction of calls with hits.
+Missing provider counts and older recordings are marked unavailable or partial.
+Agents share a prompt prefix and API-key sessions send a session-specific cache key.
+Codex runs isolated ephemeral calls, so matching prefixes do not guarantee a cache hit.
+
 ### macOS / Linux
 
 ```bash

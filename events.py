@@ -11,6 +11,31 @@ from datetime import datetime
 # Set to (queue, loop) by api/runner.py before running the graph in a thread.
 _queue_ctx: contextvars.ContextVar = contextvars.ContextVar("_queue_ctx", default=None)
 
+# Mutable per-session totals survive graph interrupts, unlike a thread-local counter.
+usage_ctx: contextvars.ContextVar[dict | None] = contextvars.ContextVar("usage", default=None)
+
+
+def record_usage(result) -> int:
+    metadata = getattr(result, "usage_metadata", None) or {}
+    total = metadata.get("total_tokens", 0)
+    usage = usage_ctx.get()
+    if usage is not None:
+        details = metadata.get("input_token_details") or {}
+        cached = details.get("cache_read")
+        increments = {
+            "calls": 1,
+            "missing_calls": int(not metadata),
+            "input_tokens": metadata.get("input_tokens", 0),
+            "output_tokens": metadata.get("output_tokens", 0),
+            "total_tokens": total,
+            "cached_input_tokens": cached or 0,
+            "missing_cache_calls": int(cached is None),
+        }
+        for key, value in increments.items():
+            usage[key] = usage.get(key, 0) + value
+    return total
+
+
 # UI labels for opentui rendering
 _UI = {
     "session_start":           "◆ session init",
@@ -30,6 +55,8 @@ _UI = {
 
 
 def _emit(payload: dict) -> None:
+    if usage := usage_ctx.get():
+        payload["usage"] = usage.copy()
     payload["ts"] = datetime.utcnow().isoformat()
     serialized = json.dumps(payload, ensure_ascii=False)
     ctx = _queue_ctx.get()

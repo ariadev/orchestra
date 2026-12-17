@@ -145,6 +145,12 @@ _SYSTEM_BY_TYPE = {
     "general":          _SYSTEM_GENERAL,
 }
 
+_DELIVERY_STYLE = {
+    "concise": "Keep the deliverable brief. Give the essential result without background or repetition.",
+    "normal": "Lead with the result and include the key supporting reasons.",
+    "detailed": "Develop the deliverable in depth with concrete examples, tradeoffs and relevant constraints.",
+}
+
 _LANGUAGE_LABELS: dict[str, str] = {
     "english": "English",
     "persian": "Persian (Farsi)",
@@ -180,6 +186,7 @@ def synthesis_node(state: DiscussionState) -> dict:
     framing = state["framing"]
     output_type = framing.get("output_type", "general")
     system_prompt = _SYSTEM_BY_TYPE.get(output_type, _SYSTEM_GENERAL)
+    system_prompt += "\n" + _DELIVERY_STYLE.get(state.get("response_style"), _DELIVERY_STYLE["normal"])
 
     questions_block = "\n".join(f"{i+1}. {q}" for i, q in enumerate(framing["questions"]))
     transcript = _build_transcript(state["responses"])
@@ -216,7 +223,7 @@ def synthesis_node(state: DiscussionState) -> dict:
 
     result = llm.invoke(messages)
     raw = result.content
-    tokens = (getattr(result, "usage_metadata", None) or {}).get("total_tokens", 0)
+    tokens = events.record_usage(result)
     output: SynthesisOutput = _parse(raw, output_type)
 
     events.synthesis(output, llm.model_name, tokens)

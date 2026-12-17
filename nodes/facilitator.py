@@ -53,7 +53,7 @@ def facilitator_node(state: DiscussionState) -> dict:
 
     result = llm.invoke(messages)
     raw = result.content
-    tokens = (getattr(result, "usage_metadata", None) or {}).get("total_tokens", 0)
+    tokens = events.record_usage(result)
     framing = _parse(raw, state["topic"])
 
     # User-selected mode takes precedence over auto-detection.

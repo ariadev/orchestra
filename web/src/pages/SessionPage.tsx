@@ -131,6 +131,8 @@ export default function SessionPage(props: Props) {
     })
   }, [events])
 
+  const usage = events[events.length - 1]?.usage
+  const legacyTokens = usage ? 0 : events.reduce((sum, e) => sum + ('tokens' in e ? e.tokens || 0 : 0), 0)
   const sessionId = props.mode === 'live' ? props.sessionId : undefined
   const title = props.mode === 'replay' ? props.session.name || props.session.topic : props.config.topic
   const subtitle = props.mode === 'replay' && props.session.name ? props.session.topic : undefined
@@ -170,6 +172,23 @@ export default function SessionPage(props: Props) {
           <SettingsMenu />
         </div>
       </header>
+      {usage ? (
+        <div className="flex flex-wrap gap-x-4 px-5 py-2 border-b border-[var(--c-border)] text-[11px] tabular-nums text-[var(--c-secondary)]">
+          <strong>{usage.total_tokens.toLocaleString()} tokens{usage.missing_calls > 0 && ' (partial)'}</strong>
+          <span>{usage.input_tokens.toLocaleString()} input</span>
+          <span>{usage.output_tokens.toLocaleString()} output</span>
+          <span>{usage.missing_cache_calls === usage.calls ? 'Cache usage unavailable' : (
+            <>{usage.cached_input_tokens.toLocaleString()} cached input
+              {usage.missing_cache_calls > 0 ? ' (partial)' : usage.input_tokens > 0 &&
+                ` (${(100 * usage.cached_input_tokens / usage.input_tokens).toFixed(1)}%)`}</>
+          )}</span>
+          <span>{usage.calls} model {usage.calls === 1 ? 'call' : 'calls'}</span>
+        </div>
+      ) : legacyTokens > 0 && (
+        <div className="px-5 py-2 text-[11px] text-[var(--c-secondary)]">
+          {legacyTokens.toLocaleString()} recorded tokens (partial) · Cache usage unavailable
+        </div>
+      )}
 
       {/* ── Event feed ─────────────────────────────────────── */}
       <div ref={feedRef} onScroll={handleScroll} className="flex-1 overflow-y-auto">

@@ -26,7 +26,9 @@ def get_llm(state: DiscussionState, model_id: str, temperature: float,
         choice = agent if agent is not None else state
         return CodexChat(choice.get("codex_model"), choice.get("codex_effort"))
     resolved = AVAILABLE_MODELS.get(model_id, model_id)
-    return ChatOpenAI(model=resolved, temperature=temperature)
+    # Agents share the discussion prefix, even when their assignments differ.
+    options = {"prompt_cache_key": state["session_id"]} if agent and state.get("session_id") else {}
+    return ChatOpenAI(model=resolved, temperature=temperature, model_kwargs=options)
 
 
 def get_facilitator_llm(state: DiscussionState) -> ChatOpenAI | CodexChat:
