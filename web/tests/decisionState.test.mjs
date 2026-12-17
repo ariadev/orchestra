@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { decisionState, tally } from '../src/lib/decisionState.ts'
+import { citedEvidence, decisionState, stanceGroups, tally } from '../src/lib/decisionState.ts'
 
 test('latest open questions replace resolved ones while decisions accumulate', () => {
   const events = [
@@ -68,4 +68,25 @@ test('a constraint reopens old choices and synthesis replaces provisional wordin
   events.push({ type: 'round_extraction', decisions_added: ['Oak'], open_items: [] })
   events.push({ type: 'synthesis', key_decisions: ['Book Oak'], open_questions: [] })
   assert.deepEqual(decisionState(events).settled, ['Book Oak'])
+})
+
+test('stance groups distinguish alignment, explicit indecision and missing information', () => {
+  const agents = ['A', 'B', 'C', 'D'].map(name => ({ name }))
+  const positions = [{ agent: 'A', stance: 'Pilot' }, { agent: 'B', stance: 'Pilot' }, { agent: 'C', stance: null }]
+  const round = { type: 'round_extraction', round: 1, decisions_added: [], open_items: ['How?'], blocker: { positions } }
+  const events = [{ type: 'session_start', agents }, round]
+  assert.deepEqual(stanceGroups(decisionState(events)), [['Pilot', ['A', 'B']], [null, ['C']], [undefined, ['D']]])
+  events.push({ type: 'intervention', kind: 'constraint', text: 'No pilots' })
+  assert.equal(decisionState(events).snapshot, undefined)
+  const next = { ...round, round: 2, blocker: undefined, open_items: [] }
+  events.push(next, { type: 'synthesis', key_decisions: [], open_questions: [] })
+  const board = decisionState(events)
+  assert.equal(board.snapshot, undefined)
+  assert.deepEqual(board.history, [next, round])
+})
+
+test('comparison only shows cited successful evidence available by the proposal round', () => {
+  const source = { type: 'tool_activity', id: 'E1', status: 'success', round: 1 }
+  const sources = [source, { ...source, id: 'E2', status: 'error' }, { ...source, id: 'E3', round: 3 }, { ...source, id: 'E4' }]
+  assert.deepEqual(citedEvidence({ round: 2, tradeoff: 'Cost [E1]', content: '[E1] [E2] [E3]' }, sources), [source])
 })

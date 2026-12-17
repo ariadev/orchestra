@@ -1,9 +1,10 @@
 import { Evidence } from './Tools'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { CheckCircle2, ChevronRight, CircleHelp, PanelsTopLeft, Vote } from 'lucide-react'
 import type { InterventionEvent, SessionEvent, SessionStatus, VoteResultEvent } from '../types'
 import { decisionState, tally } from '../lib/decisionState'
 import { intervene } from '../lib/api'
+import { Comparison, Consensus, Timeline } from './DecisionViews'
 
 const card = 'mb-3 rounded-lg border border-[var(--c-border)] text-xs leading-relaxed text-[var(--c-body)] [overflow-wrap:anywhere]'
 const paddedCard = `${card} p-3`
@@ -44,7 +45,8 @@ export function VoteResult({ event }: { event: VoteResultEvent }) {
   )
 }
 
-function Composer({ sessionId, pending, results }: { sessionId: string; pending: boolean; results: number }) {
+function useIntervention(sessionId: string | undefined, pending: boolean, results: number) {
+  const editor = useRef<HTMLTextAreaElement>(null)
   const [kind, setKind] = useState<'challenge' | 'constraint'>('challenge')
   const [text, setText] = useState('')
   const [sending, setSending] = useState(false)
@@ -54,7 +56,7 @@ function Composer({ sessionId, pending, results }: { sessionId: string; pending:
   const waiting = pending || requestedAt === results
 
   async function send(action: InterventionEvent['kind']) {
-    if (sending || (action === 'vote' ? waiting : !text.trim())) return
+    if (!sessionId || sending || (action === 'vote' ? waiting : !text.trim())) return
     setSending(true)
     setError('')
     try {
@@ -63,11 +65,28 @@ function Composer({ sessionId, pending, results }: { sessionId: string; pending:
       else setText('')
     } catch (err) {
       setError(err instanceof Error && err.message || 'Could not send. Please try again.')
+      editor.current?.scrollIntoView({ block: 'center' })
     } finally {
       setSending(false)
     }
   }
 
+  function draft(prompt: string) {
+    if (text.trim()) setError('Send or clear your existing draft first.')
+    else {
+      setError('')
+      setKind('challenge')
+      setText(prompt.length > 1400 ? prompt.slice(0, 1399) + '…' : prompt)
+    }
+    editor.current?.focus()
+    editor.current?.scrollIntoView({ block: 'center' })
+  }
+
+  return { kind, setKind, text, setText: (value: string) => { setText(value); setError('') }, sending, error, waiting, send, draft, editor }
+}
+
+function Composer({ controls }: { controls: ReturnType<typeof useIntervention> }) {
+  const { kind, setKind, text, setText, sending, error, waiting, send, editor } = controls
   return (
     <fieldset disabled={sending} className={`${paddedCard} bg-[var(--c-surface)] min-w-0`}>
       <div className="flex gap-1 mb-2">
@@ -78,7 +97,7 @@ function Composer({ sessionId, pending, results }: { sessionId: string; pending:
           </button>
         ))}
       </div>
-      <textarea dir="auto" aria-label={kind} maxLength={1500} rows={3} value={text} onChange={e => setText(e.target.value)}
+      <textarea ref={editor} dir="auto" aria-label={kind} maxLength={1500} rows={3} value={text} onChange={e => setText(e.target.value)}
         placeholder={kind === 'challenge' ? 'Which assumption should the team revisit?' : 'What must the solution respect?'}
         className="block w-full resize-y rounded border border-[var(--c-border)] bg-[var(--c-bg)] p-2 focus:border-[var(--c-secondary)]" />
       <div className="flex flex-wrap items-center gap-2 my-2">
@@ -103,15 +122,32 @@ interface Props {
 }
 
 export function DecisionBoard({ events, sessionId, status, maxRounds, responding }: Props) {
-  const { round, review, settled, questions, agents, interventions, votes, pending } = decisionState(events)
-  const active = status === 'framing' || status === 'running' || status === 'awaiting_clarification'
+  const board = decisionState(events)
+  const { round, review, settled, questions, agents, interventions, votes, pending } = board
+  const [view, setView] = useState('Overview')
+  const active = review?.decision !== 'synthesize' && !board.finalized &&
+    (status === 'framing' || status === 'running' || status === 'awaiting_clarification')
+  const controls = useIntervention(sessionId, pending, votes.length)
+  const writable = sessionId && active
   return (
     <div className="p-4 max-w-xl mx-auto [overflow-wrap:anywhere]">
       <div className="flex items-center justify-between gap-2 mb-4">
         <h2 className={label}><PanelsTopLeft size={16} />Decision board</h2>
         <span className={`${note} font-mono`}>{round ? `Round ${round} / ${maxRounds}` : `Max ${maxRounds} rounds`}</span>
       </div>
-      {sessionId && active && <Composer sessionId={sessionId} pending={pending} results={votes.length} />}
+      <div role="group" aria-label="Decision views" className="flex gap-1 mb-3 rounded-lg bg-[var(--c-surface)] p-1">
+        {['Overview', 'Compare', 'Timeline'].map(name => (
+          <button key={name} onClick={() => setView(name)} aria-pressed={view === name}
+            className="flex-1 rounded py-2 text-xs text-[var(--c-secondary)] aria-pressed:bg-[var(--c-bg)] aria-pressed:text-[var(--c-fg)] aria-pressed:font-semibold">
+            {name}
+          </button>
+        ))}
+      </div>
+      {view === 'Overview' && <Consensus board={board} />}
+      {view === 'Compare' && <Comparison board={board} events={events} actions={writable ? controls : undefined} />}
+      {writable && view !== 'Timeline' && <div className="mt-3"><Composer controls={controls} /></div>}
+      {view === 'Timeline' && <Timeline board={board} />}
+      <div hidden={view !== 'Overview'}>
       <h3 className={`${label} mb-2`}>Agents · {agents.length}</h3>
       {agents.map(({ name, activity, responses }) => (
         <details key={name} className={`${card} group`}>
@@ -133,7 +169,7 @@ export function DecisionBoard({ events, sessionId, status, maxRounds, responding
                 {![event.proposal, event.argument, event.challenge, event.revision].some(Boolean) && (
                   <p dir="auto" className="mt-1 whitespace-pre-wrap">{event.content}</p>
                 )}
-                {[['Reason', event.argument], ['Challenge', event.challenge], ['Revision', event.revision]].map(([title, value]) => value && (
+                {[['Reason', event.argument], ['Trade-off', event.tradeoff], ['Challenge', event.challenge], ['Revision', event.revision]].map(([title, value]) => value && (
                   <div className={`${note} mt-2`} key={title}><strong>{title}</strong><p dir="auto">{value}</p></div>
                 ))}
               </article>
@@ -162,6 +198,7 @@ export function DecisionBoard({ events, sessionId, status, maxRounds, responding
         </section>
       ))}
 
+      </div>
     </div>
   )
 }

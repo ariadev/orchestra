@@ -1,7 +1,10 @@
-import type { AgentResponseEvent, InterventionEvent, ReviewEvent, SessionEvent, VoteResultEvent } from '../types'
+import type { AgentResponseEvent, InterventionEvent, ReviewEvent, RoundExtractionEvent, SessionEvent, ToolActivityEvent, VoteResultEvent } from '../types'
 
 // Replay the same ordered log for both live and saved sessions.
 export function decisionState(events: SessionEvent[]) {
+  const history: RoundExtractionEvent[] = []
+  let snapshot: RoundExtractionEvent | undefined
+  let finalized = false
   const settled = new Set<string>()
   let questions: string[] = []
   const agents = new Map<string, { name: string; activity: string; responses: AgentResponseEvent[] }>()
@@ -27,10 +30,14 @@ export function decisionState(events: SessionEvent[]) {
         questions = event.questions
         break
       case 'round_extraction':
+        history.unshift(event)
+        snapshot = event
         event.decisions_added.forEach(item => settled.add(item))
         questions = event.open_items
         break
       case 'synthesis':
+        finalized = true
+        snapshot = undefined
         settled.clear()
         event.key_decisions.forEach(item => settled.add(item))
         questions = event.open_questions
@@ -60,7 +67,10 @@ export function decisionState(events: SessionEvent[]) {
         break
       case 'intervention':
         interventions.push(event)
-        if (event.kind === 'constraint') settled.clear()
+        if (event.kind === 'constraint') {
+          settled.clear()
+          snapshot = undefined
+        }
         if (event.kind === 'vote') pending = true
         break
       case 'vote_result':
@@ -69,11 +79,33 @@ export function decisionState(events: SessionEvent[]) {
         break
     }
   }
-  return { round, review, settled: [...settled], questions, agents: [...agents.values()], interventions, votes, pending }
+  return { history, snapshot, finalized, round, review, settled: [...settled], questions, agents: [...agents.values()], interventions, votes, pending }
 }
 
 export function tally({ ballots }: VoteResultEvent) {
   const counts = new Map<string | null, number>()
   for (const { choice } of ballots) counts.set(choice, (counts.get(choice) ?? 0) + 1)
   return [...counts].sort((a, b) => b[1] - a[1])
+}
+
+export type BoardState = ReturnType<typeof decisionState>
+
+// A missing position means unknown, not an explicit decision to abstain.
+export function stanceGroups({ snapshot, agents }: BoardState) {
+  const positions = new Map(snapshot?.blocker?.positions.map(p => [p.agent, p.stance]))
+  const groups = new Map<string | null | undefined, string[]>()
+  for (const { name } of agents) {
+    const stance = positions.get(name)
+    const names = groups.get(stance) ?? []
+    names.push(name)
+    groups.set(stance, names)
+  }
+  return [...groups]
+}
+
+export function citedEvidence(response: AgentResponseEvent, events: SessionEvent[]) {
+  const text = [response.content, response.proposal, response.argument, response.tradeoff, response.challenge, response.revision].join(' ')
+  const ids = new Set([...text.matchAll(/\[(E\d+)\]/g)].map(match => match[1]))
+  return events.filter((event): event is ToolActivityEvent => event.type === 'tool_activity'
+    && event.status === 'success' && event.round <= response.round && ids.has(event.id))
 }

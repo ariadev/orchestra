@@ -76,6 +76,7 @@ export interface AgentResponseEvent {
   // These fields are absent from older replays.
   proposal?: string
   argument?: string
+  tradeoff?: string
   challenge?: string
   revision?: string
   round: number
@@ -112,6 +113,12 @@ export interface RoundExtractionEvent {
   items_resolved: string[]
   items_added: string[]
   open_items: string[]
+  blocker?: {
+    question: string
+    impact: string
+    resolution: string
+    positions: Array<{ agent: string; stance: string | null }>
+  }
   ts: string
 }
 
