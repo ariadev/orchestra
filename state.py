@@ -34,6 +34,7 @@ class RoundSummary(TypedDict):
 
 
 class FacilitatorOutput(TypedDict):
+    title: str
     definition: str
     questions: List[str]
     output_type: str  # "content" | "technical_report" | "product_spec" | "strategy" | "decision_brief" | "general"

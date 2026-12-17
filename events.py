@@ -77,9 +77,10 @@ def session_start(topic: str, agents: list, discussion_rounds: int) -> None:
     })
 
 
-def facilitator_framing(definition: str, questions: list, output_type: str = "general", model: str = "", tokens: int = 0) -> None:
+def facilitator_framing(definition: str, questions: list, output_type: str = "general", model: str = "", tokens: int = 0, *, title: str = "") -> None:
     _emit({
         "type": "facilitator_framing",
+        "title": title,
         "definition": definition,
         "questions": questions,
         "output_type": output_type,

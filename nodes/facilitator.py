@@ -14,6 +14,7 @@ diverse agents can hold a structured, productive discussion, and to identify wha
 deliverable the session should ultimately produce.
 
 Rules:
+- Give the session a specific, memorable 3 to 6 word title, without quotes or trailing punctuation.
 - Keep the definition concrete and specific (2–3 sentences). Avoid vague abstractions.
 - Write 3–5 key questions that, if answered, would constitute a complete and actionable result.
 - Questions must be mutually non-overlapping and ordered from foundational to applied.
@@ -36,6 +37,7 @@ course of action
 
 Output schema:
 {
+  "title": "<short session title>",
   "definition": "<crisp topic definition>",
   "questions": ["<q1>", "<q2>", "<q3>"],
   "output_type": "<one of the six types above>"
@@ -46,8 +48,9 @@ Output schema:
 def facilitator_node(state: DiscussionState) -> dict:
     llm = get_facilitator_llm(state)
 
+    language = 'Persian' if state.get('language') == 'persian' else 'English'
     messages = [
-        SystemMessage(content=_SYSTEM),
+        SystemMessage(content=_SYSTEM + f'\nWrite the title in {language}.'),
         HumanMessage(content=f"Topic submitted by the user:\n\n{state['topic']}"),
     ]
 
@@ -56,12 +59,17 @@ def facilitator_node(state: DiscussionState) -> dict:
     tokens = events.record_usage(result)
     framing = _parse(raw, state["topic"])
 
+    title = framing.get('title')
+    title = ' '.join(title.split()).strip('"“”«» .') if isinstance(title, str) else ''
+    framing['title'] = title[:100] or ' '.join(state['topic'].split()[:5])[:100]
+
     # User-selected mode takes precedence over auto-detection.
     if state.get("output_type") and state["output_type"] in _VALID_OUTPUT_TYPES:
         framing["output_type"] = state["output_type"]
 
     events.facilitator_framing(
-        framing["definition"], framing["questions"], framing["output_type"], llm.model_name, tokens
+        framing["definition"], framing["questions"], framing["output_type"], llm.model_name, tokens,
+        title=framing["title"],
     )
 
     return {"framing": framing}
@@ -74,7 +82,7 @@ _VALID_OUTPUT_TYPES = {
 
 def _parse(raw: str, fallback_topic: str) -> dict:
     try:
-        data = json.loads(raw)
+        data = json.loads(raw.strip().removeprefix('```json').removeprefix('```').removesuffix('```'))
         if "definition" in data and "questions" in data:
             data["questions"] = data["questions"][:5]
             if data.get("output_type") not in _VALID_OUTPUT_TYPES:

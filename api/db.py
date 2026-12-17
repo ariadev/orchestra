@@ -1,10 +1,8 @@
 from __future__ import annotations
 import json
-import os
 from pathlib import Path
 
 import aiosqlite
-import httpx
 
 DB_PATH = Path("orchestra.db")
 
@@ -33,8 +31,6 @@ async def save_session(
     status: str,
     created_at: str,
 ) -> None:
-    # Never bill the API key for a Codex session.
-    name = _fallback_name(topic) if config.get("provider") == "codex" else await _generate_name(topic)
     events = []
     for raw in raw_events:
         try:
@@ -42,6 +38,9 @@ async def save_session(
         except Exception:
             pass
 
+    # Naming is part of the framing turn for both providers, not a second API call.
+    name = next((e['title'] for e in events if e.get('type') == 'facilitator_framing'
+                 and e.get('title')), None) or _fallback_name(topic)
     if events and events[-1].get("type") == "session_end":
         config = {**config, "completed_rounds": events[-1]["total_rounds"]}
 
@@ -110,36 +109,6 @@ async def delete_session(session_id: str) -> bool:
         cursor = await db.execute("DELETE FROM sessions WHERE id = ?", (session_id,))
         await db.commit()
         return cursor.rowcount > 0
-
-
-async def _generate_name(topic: str) -> str:
-    api_key = os.environ.get("OPENAI_API_KEY", "")
-    if not api_key:
-        return _fallback_name(topic)
-    try:
-        async with httpx.AsyncClient(timeout=15.0) as client:
-            res = await client.post(
-                "https://api.openai.com/v1/chat/completions",
-                headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
-                json={
-                    "model": "gpt-5.4-nano",
-                    "messages": [{
-                        "role": "user",
-                        "content": (
-                            "Create a short memorable title (3–6 words) for a discussion session "
-                            "about the following topic. Reply with only the title — no quotes, "
-                            f"no trailing punctuation.\n\nTopic: {topic[:300]}"
-                        ),
-                    }],
-                    "temperature": 0.7,
-                },
-            )
-        if not res.is_success:
-            return _fallback_name(topic)
-        name = res.json().get("choices", [{}])[0].get("message", {}).get("content", "").strip()
-        return name or _fallback_name(topic)
-    except Exception:
-        return _fallback_name(topic)
 
 
 def _fallback_name(topic: str) -> str:
