@@ -20,7 +20,7 @@ A session moves through four stages:
 
 **1. Framing** — A facilitator agent reads your topic and produces a precise definition along with the key questions the discussion needs to address. This grounds all subsequent deliberation.
 
-**2. Deliberation** — Your agents speak in turn, round by round. Each agent sees what earlier speakers in the same round said, enabling genuine back-and-forth rather than isolated monologues. Between rounds, a structured summary captures settled conclusions and open questions, keeping the discussion focused without overwhelming the context window.
+**2. Deliberation**: Set a maximum of one to five rounds. Each member makes a first proposal without seeing peer replies. Later turns test competing arguments and explain why a position changed or held. A review after each round checks for a complete shared decision with no outstanding questions. Strong agreement can finish the discussion early. A single participant runs to the limit.
 
 **3. Clarification** — Any agent can pause the session to ask you a question when it needs information only you can provide. You answer, and the session resumes exactly where it left off.
 
@@ -38,13 +38,14 @@ flowchart TD
         C[Agent 1 responds\nor requests clarification]
         C -->|clarification needed| D[Session pauses\nYou answer]
         D --> C
-        C --> E[Agent 2 responds\nsees Agent 1's reply]
-        E --> F[Agent N responds\nsees all prior replies]
+        C --> E[Agent 2 responds\nblind in round 1]
+        E --> F[Agent N responds\ndebates after round 1]
         F --> G[Round summary\nSettled decisions and open questions logged]
     end
 
-    G -->|more rounds| C
-    G -->|deliberation complete| H
+    G --> R{Optional vote and review}
+    R -->|more debate needed| C
+    R -->|consensus or round limit| H
 
     H[Synthesis\nFull discussion →\nstructured artifact]
     H --> I([Report · Spec · Article\nStrategy · Decision brief])
@@ -53,6 +54,10 @@ flowchart TD
 ---
 
 ## Features
+
+- **Decision board**: Compare proposals, reasons, objections, revisions, open questions and settled choices alongside the transcript. On small screens, switch between the board and transcript. Replay reconstructs the board from saved events.
+- **Live input**: Challenge an assumption or add a binding constraint until final review. New constraints reopen earlier choices. Input reaches subsequent model calls, not a response already in progress. If the round limit has been reached, synthesis handles late input directly.
+- **Call a vote**: At round end each member independently chooses a proposal by author or abstains. Each vote request costs one extra model call per member. Results and individual reasons are public on the board. Ballots are advisory, not an automatic decision.
 
 - **Configurable agents** — Define any number of agents with custom names, roles, and personas. Agents can use different models, letting you balance quality and cost per role.
 
@@ -97,12 +102,14 @@ Keep this unauthenticated service private: anyone with API access can spend the 
 For a separate frontend origin, set `ORCHESTRA_WEB_ORIGINS` to a comma-separated list of trusted origins.
 
 **Session usage:** Live and replay views show cumulative model calls and tokens for framing,
-agent turns (including clarifications), round extraction and synthesis. Setup suggestions and
+agent turns (including clarifications), round extraction, votes and synthesis. Setup suggestions and
 automatic session naming are separate. Cached tokens are part of input, not additional tokens.
 The percentage is cached input divided by total input, not the fraction of calls with hits.
 Missing provider counts and older recordings are marked unavailable or partial.
 Agents share a prompt prefix and API-key sessions send a session-specific cache key.
-Codex uses one private app-server per discussion and one ephemeral thread per model.
+Codex uses one private app-server per discussion. Opening proposals and ballots each use
+isolated ephemeral threads. The facilitator, extraction, later debate and synthesis use
+one shared thread per model.
 Threads survive clarification pauses but are never shared between discussions. Each new
 model starts cold. Single-model discussions refer to earlier turns instead of copying
 the transcript back into each request. Mixed-model sessions still send explicit context.

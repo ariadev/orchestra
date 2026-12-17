@@ -24,7 +24,7 @@ The core of the project lives in the root Python files and `nodes/`.
 
 ### State (`state.py`)
 
-All graph state is held in `DiscussionState`, a `TypedDict`. Every node reads from and writes to this dict — there are no side-channel globals between nodes. Key fields:
+Graph state is held in `DiscussionState`, a `TypedDict`. A session-local `Controls` inbox in `interventions.py` accepts live input across graph interrupts. Its lock serializes vote acceptance and the final review boundary. Key fields:
 
 | Field | Purpose |
 |---|---|
@@ -40,7 +40,7 @@ All graph state is held in `DiscussionState`, a `TypedDict`. Every node reads fr
 | `pending_clarification`, `clarification_answer` | Ephemeral clarification state, set and consumed within one agent turn |
 | `clarification_history` | Append-only audit trail of all clarification exchanges |
 
-`responses`, `round_summaries`, `decision_log`, and `clarification_history` use `Annotated[List, operator.add]` — LangGraph merges them by appending rather than replacing, which is safe for concurrent-style updates.
+`responses`, `round_summaries`, and `clarification_history` use `Annotated[List, operator.add]` — LangGraph merges them by appending rather than replacing, which is safe for concurrent-style updates.
 
 ### Graph (`graph.py`)
 
@@ -61,7 +61,7 @@ agent_decide ──(pending_clarification?)──► agent_clarify
   └──────────────────────────────────────────────┤
                                                  │ (all agents done)
                                                  ▼
-                                          round_extractor
+                                          round_extractor → review
                                                  │
                               ┌──────────────────┤
                         (more rounds)       (done)
@@ -74,7 +74,7 @@ agent_decide ──(pending_clarification?)──► agent_clarify
 Routing is handled by three private functions in `graph.py`:
 - `_route_after_decide` — checks `pending_clarification`
 - `_route_after_commit` — advances `current_agent_index` or exits the round
-- `_route_after_extraction` — checks `current_round >= discussion_rounds`
+- `_route_after_review` checks `finish`. A complete consensus can end early. Open questions, split votes, abstentions or new input keep the debate running up to the configured maximum.
 
 ### Nodes (`nodes/`)
 
@@ -86,6 +86,7 @@ Each file exports a single node function with the signature `(state: DiscussionS
 | `agents.py` | `agent_decide_node` | Prompts agent to respond or request clarification |
 | `agents.py` | `agent_clarify_node` | Calls `interrupt()`, pauses graph, receives answer |
 | `agents.py` | `agent_commit_node` | Finalises response (optionally integrating clarification); increments `current_agent_index` |
+| `review.py` | `review_node` | Runs requested private ballots and publishes the routing decision |
 | `extractor.py` | `round_extractor_node` | Compacts round transcript → `round_summaries`, `decision_log`, `open_items`; resets the agent index |
 | `synthesis.py` | `synthesis_node` | Reads full transcript and produces the final artifact |
 
@@ -238,3 +239,8 @@ cd web && npm run dev
 - Keep PRs focused — one logical change per PR.
 - Test the golden path (full session, export) and clarification interrupt flow manually before submitting.
 - There is no automated test suite yet; if you add one, place tests in `tests/` and document how to run them here.
+
+
+### Live decision board
+
+`POST /sessions/{id}/intervene` accepts `{ "kind": "challenge", "text": "..." }`, a `constraint` with text, or `{ "kind": "vote" }`. The endpoint returns 202 when queued, 409 after closing or for a duplicate pending poll, and 404 for an unknown session. Text is limited to 1500 characters. `intervention`, `vote_result` and `review` events are replayed in stream order. `decision_log` is replaced at extraction so constraints can reopen stale conclusions. `discussion_rounds` is the cap in session configuration, while `session_end.total_rounds` is the actual number completed.
