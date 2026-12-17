@@ -4,7 +4,7 @@ import os
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from api.routers import sessions, ai
+from api.routers import sessions, ai, branches, director
 from api import db
 
 
@@ -24,6 +24,8 @@ app.add_middleware(
 )
 
 app.include_router(sessions.router)
+app.include_router(branches.router)
+app.include_router(director.router)
 app.include_router(ai.router)
 
 

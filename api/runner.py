@@ -221,7 +221,7 @@ def _execute_graph(config: dict, session_id: str, prefix: list[dict] | None = No
     }
 
     graph = _get_graph()
-    graph_config = {"configurable": {"thread_id": session_id}}
+    graph_config = _graph_config(session_id)
     if prefix:
         inbox = controls.get()
         branching.restore(prefix, initial_state, inbox)
@@ -235,9 +235,14 @@ def _execute_graph(config: dict, session_id: str, prefix: list[dict] | None = No
     return result["pending_clarification"] if result.get("__interrupt__") else None
 
 
+def _graph_config(session_id: str) -> dict:
+    # Allow five full rounds of ten participants, including late invitations.
+    return {"configurable": {"thread_id": session_id}, "recursion_limit": 200}
+
+
 def _resume_graph(session_id: str, answer: str) -> ClarificationRequest | None:
     graph = _get_graph()
-    graph_config = {"configurable": {"thread_id": session_id}}
+    graph_config = _graph_config(session_id)
     result = graph.invoke(Command(resume=answer), graph_config)
     return result["pending_clarification"] if result.get("__interrupt__") else None
 

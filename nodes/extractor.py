@@ -168,6 +168,11 @@ def round_extractor_node(state: DiscussionState) -> dict:
     items_added = _novel(extracted["new_items"], previous)[:max(0, 6 - len(retained))]
     open_items = retained + items_added
     decisions = _novel(extracted["decisions"], settled)
+    # A director skip is not a vote of support, even if every speaker agreed.
+    participants = {agent['name'] for agent in state.get('agents_config', [])}
+    speakers = {r['agent_name'] for r in round_responses}
+    if participants - speakers:
+        decisions = []
     # Do not certify positions taken before a new binding constraint was supplied.
     updates = interventions.inputs()
     if any(kind == 'constraint' for kind, _ in updates[state["round_version"]:]):
@@ -195,8 +200,7 @@ def round_extractor_node(state: DiscussionState) -> dict:
         items_resolved=items_resolved,
         items_added=items_added,
         open_items=open_items,
-        blocker=_blocker(extracted.get("blocker"), open_items,
-                         {r["agent_name"] for r in round_responses}),
+        blocker=_blocker(extracted.get("blocker"), open_items, speakers),
     )
 
     return {
@@ -204,6 +208,7 @@ def round_extractor_node(state: DiscussionState) -> dict:
         "decision_log": settled + decisions,
         "log_version": version,
         "consensus": (extracted.get("consensus") is True
+                      and bool(speakers) and speakers == participants
                       and all(r["argument"] for r in round_responses)),
         "open_items": open_items,
         "current_agent_index": 0,  # reset for next round

@@ -33,8 +33,8 @@ class DirectorTests(unittest.IsolatedAsyncioTestCase):
     async def test_pause_between_turns_preserves_clarification(self, invoke, save):
         replies = [dict(definition='Venue', questions=['Where?']),
                    dict(needs_clarification=True, clarification_question='When?'),
-                   dict(response='Oak'), dict(response='Pine'),
-                   dict(summary='Done', decisions=[], new_items=[], resolved_ids=[]),
+                   dict(response='Oak', argument='Fits'), dict(response='Pine', argument='Fits'),
+                   dict(summary='Done', decisions=['Oak'], consensus=True, new_items=[], resolved_ids=[]),
                    dict(output_type='general', deliverable='Oak', summary='Done', key_decisions=[])]
         invoke.side_effect = [AIMessage(content=json.dumps(r)) for r in replies]
         events = []
@@ -64,6 +64,8 @@ class DirectorTests(unittest.IsolatedAsyncioTestCase):
                     await self.send('skip', 409)
         await self.send('pause', 404)
         self.assertEqual([e['agent'] for e in events if e['type'] == 'agent_response'], ['A', 'C'])
+        # B was skipped. The analyst cannot certify unanimity on B's behalf.
+        self.assertEqual(next(e['decisions_added'] for e in events if e['type'] == 'round_extraction'), [])
         self.assertEqual([e['action'] for e in events if e['type'] == 'director'],
                          ['pause_requested', 'paused', 'invite_requested', 'skip_requested',
                           'resumed', 'skipped', 'invited'])

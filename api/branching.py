@@ -20,6 +20,7 @@ def fork(parent_id: str, parent: dict, number: int, direction: str) -> tuple[dic
         raise ValueError('Missing discussion framing.')
     config = deepcopy(parent['config'])
     config.pop('completed_rounds', None)
+    config.pop('joined_count', None)
     config.pop('documents', None)
     config.get('tools', {}).pop('documents', None)
     config['branch'] = dict(parent_session_id=parent_id, round=number, direction=direction.strip())

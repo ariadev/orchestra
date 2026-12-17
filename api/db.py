@@ -41,6 +41,9 @@ async def save_session(
     # Naming is part of the framing turn for both providers, not a second API call.
     name = next((e['title'] for e in events if e.get('type') == 'facilitator_framing'
                  and e.get('title')), None) or _fallback_name(topic)
+    joined = sum(e.get('type') == 'director' and e.get('action') == 'invited' for e in events)
+    if joined:
+        config = {**config, 'joined_count': joined}
     if events and events[-1].get("type") == "session_end":
         config = {**config, "completed_rounds": events[-1]["total_rounds"]}
 
@@ -74,7 +77,8 @@ async def list_sessions() -> list[dict]:
             "status": d["status"],
             "created_at": d["created_at"],
             "language": cfg.get("language"),
-            "agent_count": len(cfg.get("agents", [])),
+            "agent_count": len(cfg.get("agents", [])) + cfg.get('joined_count', 0),
+            "fork_round": cfg.get('branch', {}).get('round'),
             "discussion_rounds": cfg.get("completed_rounds", cfg.get("discussion_rounds", 0)),
             "output_type": cfg.get("output_type", "general"),
         })

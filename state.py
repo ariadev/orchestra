@@ -1,4 +1,4 @@
-from typing import Literal, TypedDict, List, Optional, Annotated
+from typing import Literal, TypedDict, List, Optional, Annotated, NotRequired
 import operator
 
 
@@ -28,6 +28,7 @@ class AgentResponse(TypedDict):
 
 class RoundSummary(TypedDict):
     round: int
+    draft_sections: NotRequired[list[dict[str, str]]]
     summary: str           # 3-4 sentence digest of what happened
     decisions_added: List[str]
     items_resolved: List[str]
