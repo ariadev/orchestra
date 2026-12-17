@@ -243,7 +243,7 @@ export default function SessionPage(props: Props) {
         </main>
         <aside aria-label="Decision board" className={`w-full overflow-y-auto lg:block lg:w-[36%] lg:max-w-md lg:border-l border-[var(--c-border)] ${showBoard ? '' : 'hidden'}`}>
           <DecisionBoard events={events} status={status} sessionId={sessionId}
-            maxRounds={props.mode === 'live' ? props.config.discussion_rounds : props.session.discussion_rounds} />
+            maxRounds={props.mode === 'live' ? props.config.discussion_rounds : props.session.config.discussion_rounds} />
         </aside>
       </div>
       {/* ── Topic dialog ───────────────────────────────────── */}

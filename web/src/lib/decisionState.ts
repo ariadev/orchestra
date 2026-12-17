@@ -23,6 +23,7 @@ export function decisionState(events: SessionEvent[]) {
         questions = event.open_items
         break
       case 'synthesis':
+        settled.clear()
         event.key_decisions.forEach(item => settled.add(item))
         questions = event.open_questions
         break
@@ -34,6 +35,7 @@ export function decisionState(events: SessionEvent[]) {
         break
       case 'intervention':
         interventions.push(event)
+        if (event.kind === 'constraint') settled.clear()
         if (event.kind === 'vote') pending = true
         break
       case 'vote_result':

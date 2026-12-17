@@ -236,6 +236,10 @@ export default function SetupPage({ onStart, onBack }: Props) {
 
   async function handleStart() {
     if (!canStart) return
+    if (new Set(agents.map(a => a.name.trim().toLowerCase())).size !== agents.length) {
+      setError('Give each member a unique name so votes can identify their proposals.')
+      return
+    }
     setLoading(true)
     setError(null)
     try {

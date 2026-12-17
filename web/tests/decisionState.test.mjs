@@ -33,3 +33,14 @@ test('structured responses retain earlier proposals, ignoring legacy text-only e
   const board = decisionState([{ type: 'agent_response', content: 'Old' }, first, next])
   assert.deepEqual(board.proposals, [first, next])
 })
+
+test('a constraint reopens old choices and synthesis replaces provisional wording', () => {
+  const events = [
+    { type: 'round_extraction', decisions_added: ['Pine'], open_items: [] },
+    { type: 'intervention', kind: 'constraint', text: 'Must seat 27' },
+  ]
+  assert.deepEqual(decisionState(events).settled, [])
+  events.push({ type: 'round_extraction', decisions_added: ['Oak'], open_items: [] })
+  events.push({ type: 'synthesis', key_decisions: ['Book Oak'], open_questions: [] })
+  assert.deepEqual(decisionState(events).settled, ['Book Oak'])
+})
