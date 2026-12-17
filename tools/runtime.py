@@ -10,7 +10,7 @@ from functools import partial
 from langchain_core.messages import HumanMessage, SystemMessage
 
 import events
-from tools import research, evidence
+from tools import analysis, research, evidence
 
 
 @dataclass(frozen=True)
@@ -21,6 +21,15 @@ class Tool:
 
 def registry(settings: dict, documents: dict) -> dict[str, Tool]:
     tools = {'calculate': Tool('expression: arithmetic string', research.calculate)}
+    if settings.get('analysis'):
+        tools.update(
+            python=Tool('code: Python string, print results. Available: math, statistics, csv, io, json, '
+                        'documents mapping filenames to text. XLSX uses [sheet] headings and tab-separated rows',
+                        lambda code: analysis.python(code, documents)),
+            simulate=Tool('values: number array, growth: fractional rate per period, periods: integer',
+                          analysis.simulate),
+            chart=Tool('title: string, labels: string array, values: number array', analysis.chart),
+        )
     if documents:
         tools['document'] = Tool('name: filename, offset: optional character index, query: optional substring',
                                  partial(evidence.document, documents))
@@ -54,9 +63,10 @@ def _execute(tools, request, log, agent, round_no):
     if not isinstance(args, dict) or not 0 < len(encoded) <= 8192:
         encoded, args, name = b'', {}, 'unavailable'
     key = hashlib.sha256(name.encode() + b':' + encoded).hexdigest()
-    query = next(iter(args.values())) if len(args) == 1 else encoded.decode()
+    single = next(iter(args.values())) if len(args) == 1 else None
+    query = single if isinstance(single, str) else encoded.decode()
     info = dict(type='tool_activity', id=f'E{len(log)+1}', agent_name=agent,
-                round=round_no, tool=name, query=str(query)[:500])
+                round=round_no, tool=name, query=query[:500])
     events._emit(dict(info, status='started'))
     cached = next((e for e in log if e.get('key') == key and e['status'] == 'success'), None)
     try:
@@ -64,6 +74,8 @@ def _execute(tools, request, log, agent, round_no):
             result = {k: cached[k] for k in ('content', 'source', 'chart') if k in cached}
         else:
             result = tools[name].execute(**args)
+        if name in ('search', 'fact_check', 'counter_evidence') and result['content'] == 'No search results found.':
+            raise ValueError('No evidence found')
         result['content'] = result['content'][:6000]
         record = dict(info, status='success', cached=bool(cached), **result)
     except Exception:
@@ -93,7 +105,9 @@ def cite(text, log):
         e = sources[key]
         urls = [line for line in e['content'].splitlines() if research._public_url(line)] if e['tool'] in (
             'search', 'fact_check', 'counter_evidence') else []
-        used[key] = e.get('source') or ', '.join(urls) or e['tool']
+        source = e.get('source') or ', '.join(urls) or e['tool']
+        # Filenames and external URLs are data, not Markdown links or image syntax.
+        used[key] = re.sub(r'([\\`*{}\[\]<>!])', r'\\\1', source)
         return match[0]
 
     text = re.sub(r'\[(E\d+)\]', resolve, text)

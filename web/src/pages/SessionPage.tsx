@@ -1,4 +1,4 @@
-import { ToolActivity } from './Tools'
+import { Chart, ToolActivity } from './Tools'
 import { DecisionBoard, Intervention, VoteResult } from './DecisionBoard'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
@@ -133,6 +133,9 @@ export default function SessionPage(props: Props) {
   // Hide agent_thinking once the corresponding response or clarification_request has arrived
   const visibleEvents = useMemo(() => {
     return events.filter((event, index) => {
+      if (event.type === 'tool_activity' && event.status === 'started') {
+        return !events.some(e => e.type === 'tool_activity' && e.id === event.id && e.status !== 'started')
+      }
       if (event.type !== 'agent_thinking') return true
       const agentName = (event as AgentThinkingEvent).agent
       const later = events.slice(index + 1)
@@ -348,7 +351,7 @@ function EventBlock({ event, collapsed, sessionId, allEvents, dir, title }: Even
       />
     )
     case 'clarification_answer':  return null  // shown as part of ClarificationCard history
-    case 'synthesis':             return <SynthesisBlock event={event} dir={dir} title={title} />
+    case 'synthesis':             return <SynthesisBlock allEvents={allEvents} event={event} dir={dir} title={title} />
     case 'session_end':           return <SessionEndBlock event={event} />
     case 'error':                 return <ErrorBlock message={event.message} />
     default:                      return null
@@ -672,7 +675,7 @@ function SynthesisSkeleton() {
   )
 }
 
-function SynthesisBlock({ event, dir, title }: { event: SynthesisEvent; dir: string; title: string }) {
+function SynthesisBlock({ event, dir, title, allEvents }: { allEvents: SessionEvent[]; event: SynthesisEvent; dir: string; title: string }) {
   const [copied, setCopied] = useState(false)
   const deliverableRef = useRef<HTMLDivElement>(null)
 
@@ -729,6 +732,8 @@ function SynthesisBlock({ event, dir, title }: { event: SynthesisEvent; dir: str
       <div className="border border-[var(--c-border)] rounded-lg px-5 py-4 mb-4 bg-[var(--c-surface-deep)]">
         <div ref={deliverableRef} className="prose-session">
           <ReactMarkdown remarkPlugins={[remarkGfm]}>{event.deliverable}</ReactMarkdown>
+          {allEvents.map(e => e.type === 'tool_activity' && e.chart && event.deliverable.includes(`[${e.id}]`)
+            ? <Chart key={e.id} chart={e.chart} /> : null)}
         </div>
       </div>
       {event.summary && (

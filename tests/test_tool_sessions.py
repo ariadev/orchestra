@@ -1,4 +1,6 @@
 import base64
+import ctypes.util
+import sys
 import json
 import os
 import unittest
@@ -63,3 +65,25 @@ class ToolSessions(unittest.IsolatedAsyncioTestCase):
         self.config['tools'] = dict(enabled=True, web=True)
         with patch.dict(os.environ, TAVILY_API_KEY=''):
             self.assertEqual((await self.client.post('/sessions', json=self.config)).status_code, 503)
+
+    @unittest.skipUnless(sys.platform == 'linux' and ctypes.util.find_library('seccomp'), 'Linux seccomp')
+    async def test_spreadsheet_analysis_and_chart_replay(self):
+        self.config['tools']['analysis'] = True
+        reply = dict(response='Computed [E1]')
+        code = "print(sum(int(r['cost']) for r in csv.DictReader(io.StringIO(documents['cost.csv']))))"
+        await self.session([dict(tool='python', args=dict(code=code)),
+                            dict(tool='simulate', args=dict(values=[335], growth=0.2, periods=1)),
+                            dict(tool='chart', args=dict(title='Costs', labels=['a','b'], values=[217,118])),
+                            reply, reply, {}, reply, reply, {}])
+        computation, forecast, chart = [e for e in self.events if e.get('status') == 'success']
+        self.assertEqual(computation['content'], '335')
+        self.assertEqual(forecast['chart']['values'], [335,402])
+        self.assertEqual(chart['chart']['labels'], ['a','b'])
+        self.assertIn('335', self.prompts[2])
+
+    @patch('tools.analysis.python')
+    async def test_analysis_requires_permission(self, execute):
+        reply = dict(response='ok')
+        await self.session([dict(tool='python', args=dict(code='print(1)')), reply, reply, {}, reply, reply, {}])
+        execute.assert_not_called()
+        self.assertTrue(any(e.get('status') == 'error' for e in self.events))

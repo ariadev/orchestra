@@ -24,6 +24,8 @@ class RecoveryTests(unittest.IsolatedAsyncioTestCase):
                            agents=[dict(name='A')], topic='Pick a venue', discussion_rounds=5)
         self.history = [
             dict(type='facilitator_framing', definition='Venue', questions=['Where?']),
+            dict(type='tool_activity', id='E1', tool='document', agent_name='A', round=1,
+                 status='success', query='seats.txt', content='Oak has 31 seats.', source='seats.txt'),
             dict(type='agent_response', role='Host', agent='A', round=1, content='Pine fits.'),
             dict(type='round_extraction', round=1, decisions_added=['Pine settled'], open_items=[]),
             dict(type='intervention', kind='constraint', text='Minimum 27 seats'),
@@ -42,7 +44,7 @@ class RecoveryTests(unittest.IsolatedAsyncioTestCase):
 
     @patch('codex_provider.CodexChat.invoke', autospec=True)
     async def test_retry_one_call_rebuilds_history_and_preserves_metadata(self, invoke):
-        invoke.return_value = AIMessage(content=json.dumps(dict(output_type='general', deliverable='Book Oak',
+        invoke.return_value = AIMessage(content=json.dumps(dict(output_type='general', deliverable='Book Oak [E1]',
                                                                summary='Oak', key_decisions=['Oak'])))
         response = await self.client.post(self.url)
         self.assertEqual(response.status_code, 200)
@@ -52,6 +54,8 @@ class RecoveryTests(unittest.IsolatedAsyncioTestCase):
         for fragment in ('Pine fits.', 'Choose Oak.', 'Minimum 27 seats', 'Saturday', 'Too small', 'Oak settled'):
             self.assertIn(fragment, prompt)
         self.assertNotIn('Pine settled', prompt)
+        self.assertIn('Oak has 31 seats.', prompt)
+        self.assertIn('[E1] seats.txt', response.json()[0]['deliverable'])
         saved = await db.get_session('seed')
         self.assertEqual(saved['events'], self.history[:-1] + response.json())
         self.assertEqual(saved['events'][-1]['usage']['calls'], 8)

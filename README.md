@@ -53,6 +53,17 @@ flowchart TD
 
 ---
 
+## Agent tools (optional)
+
+Select **Enable agent tools** during setup. Panel members can request calculations and evidence when needed. Both providers use the same Orchestra executor, not native shell access. Defaults are 5 requests per turn and 20 per session. Every attempt consumes budget and can add a model call, even on a cache hit. Leave tools off for the original call pattern.
+
+- **Web access** requires `TAVILY_API_KEY` in the server environment or `.env` before startup. Search and page extraction can incur Tavily charges. Fact checks and counter-evidence searches retrieve material for the member to assess, not independently certified verdicts. Queries and URLs go to Tavily. Disable web access for sensitive sessions.
+- **Documents**: attach up to three uniquely named TXT, Markdown, PDF, DOCX, CSV or XLSX files (1 MiB and 50,000 extracted characters each). Use UTF-8 text and searchable PDFs. Spreadsheet extraction reads cell contents, not a formula engine. Original uploads aren't stored in replay settings, but queries, excerpts and analysis results can reach the model and persist in history.
+- **Data analysis** adds compounding simulations, charts and print-based Python on extracted documents. Python requires Linux with `libseccomp.so.2` and fails closed elsewhere. It runs in a separate process with a syscall allowlist, empty environment, 192 MiB address space, 2 CPU seconds, 4 seconds wall time and bounded output. Keep the server private.
+- **Evidence & sources** on the decision board shows tool results. Opening agents see only their own evidence. Later turns and synthesis receive shared excerpts. References like `[E1]` link claims to recorded results by ID, not a guarantee of accuracy. Cited charts appear in the report and its PDF export.
+
+Offline verification: `ORCHESTRA_LIVE_CACHE=0 .venv/bin/python -m unittest discover -s tests` and `cd web && node --test tests/*.test.mjs && npm run build` (Node with TypeScript stripping).
+
 ## Features
 
 - **Decision board**: Compare proposals, reasons, objections, revisions, open questions and settled choices alongside the transcript. On small screens, switch between the board and transcript. Replay reconstructs the board from saved events.

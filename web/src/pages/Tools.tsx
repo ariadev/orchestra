@@ -36,7 +36,9 @@ export function ToolSetup({ tools, onChange, disabled, files, onFiles }: SetupPr
       {tools.enabled && (
         <div className="mt-4 space-y-3 text-[var(--c-secondary)]">
           {toggle('web', 'Allow web access')}
-          {toggle('analysis', 'Allow data analysis')}
+          {tools.web && <p className="text-xs">Queries and URLs go to Tavily. Keep web access off for private material.</p>}
+          {toggle('analysis', 'Allow data analysis, charts and sandboxed Python')}
+          <p className="text-xs">Each request can add a model call, including cached results. Python requires Linux and libseccomp.</p>
           <label className="block">
             Reference documents · Up to 3 files, 1 MB each
             <input type="file" multiple accept={extensions.join(',')} className="block mt-2 w-full text-xs"
@@ -45,7 +47,7 @@ export function ToolSetup({ tools, onChange, disabled, files, onFiles }: SetupPr
                 e.target.value = ''
               }} />
           </label>
-          <p className="text-xs">TXT, MD, PDF, DOCX, CSV or XLSX. Excerpts may be shared with the model and saved in session history.</p>
+          <p className="text-xs">TXT, MD, PDF, DOCX, CSV or XLSX. Up to 50,000 extracted characters each. Excerpts may be shared with the model and saved in session history.</p>
           {files.map((file, i) => (
             <div key={i} className="flex justify-between gap-2 [overflow-wrap:anywhere]">
               <span>{file.name}</span>
@@ -82,7 +84,7 @@ export function ToolActivity({ event }: { event: ToolActivityEvent }) {
   )
 }
 
-function Chart({ chart }: { chart: NonNullable<ToolActivityEvent['chart']> }) {
+export function Chart({ chart }: { chart: NonNullable<ToolActivityEvent['chart']> }) {
   const min = Math.min(0, ...chart.values)
   const span = Math.max(0, ...chart.values) - min || 1
   return (

@@ -29,7 +29,4 @@ def investigate(claim: str, *, counter: bool):
     if not isinstance(claim, str) or not claim.strip():
         raise ValueError('Expected a claim')
     purpose = 'contradictory evidence limitations criticism' if counter else 'primary evidence data fact check'
-    result = research.search(f'{claim} {purpose}')
-    if result['content'] == 'No search results found.':
-        raise ValueError('No evidence found')
-    return result
+    return research.search(f'{claim} {purpose}')
