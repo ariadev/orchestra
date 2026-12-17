@@ -73,7 +73,8 @@ async def start_session(session_id: str, config: dict) -> None:
     session = _sessions.get(session_id)
     if session is None:
         return
-    session["config"] = config
+    # Never persist raw uploads or the full extracted corpus in replay settings.
+    session["config"] = {k: v for k, v in config.items() if k != "documents"}
     if config.get("provider") == "codex":
         session["codex"] = CodexSession()
 
@@ -140,6 +141,7 @@ async def _finalize_session(session_id: str) -> None:
         session["controls"].closed = True
     if codex := session.pop("codex", None):
         await codex.close()
+    _checkpointer.delete_thread(session_id)
     await session["queue"].put(None)
 
 
@@ -165,6 +167,7 @@ def _execute_graph(config: dict, session_id: str) -> ClarificationRequest | None
         "session_id": session_id,
         "tools": config.get("tools", {}),
         "tool_log": [],
+        "documents": config.get("documents", {}),
         "provider": config.get("provider", "openai"),
         "codex_model": config.get("codex_model"),
         "codex_effort": config.get("codex_effort"),

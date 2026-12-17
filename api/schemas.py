@@ -35,7 +35,13 @@ class AgentConfig(CodexOptions):
         return v
 
 
+class Upload(BaseModel):
+    name: str = Field(min_length=1, max_length=160, pattern=r'^[^/\\\x00-\x1f]+$')
+    data: str = Field(min_length=1, max_length=1_398_104)
+
+
 class ToolSettings(BaseModel):
+    documents: list[Upload] = Field(default_factory=list, max_length=3)
     enabled: bool = False
     web: bool = False
     analysis: bool = False

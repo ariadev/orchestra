@@ -70,6 +70,7 @@ Provider = Literal["openai", "codex"]
 
 
 class DiscussionState(CodexSelection):
+    documents: dict[str, str]
     tools: dict
     tool_log: list[dict]
     session_id: str

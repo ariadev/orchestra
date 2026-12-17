@@ -1,5 +1,7 @@
 from __future__ import annotations
+import asyncio
 import os
+from tools.evidence import unpack
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 
@@ -20,6 +22,14 @@ async def create_session(req: SessionRequest) -> SessionResponse:
     elif not os.getenv("OPENAI_API_KEY"):
         raise HTTPException(status_code=503, detail="Choose Codex in Settings or configure OPENAI_API_KEY.")
     config = req.model_dump()
+    uploads = config['tools'].pop('documents')
+    if req.tools.enabled:
+        if req.tools.web and not os.getenv('TAVILY_API_KEY', '').strip():
+            raise HTTPException(status_code=503, detail='Configure TAVILY_API_KEY or turn off web access.')
+        try:
+            config['documents'] = await asyncio.to_thread(unpack, uploads)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
     session_id, _ = runner.create_session()
     await runner.start_session(session_id, config)
     return SessionResponse(session_id=session_id)
