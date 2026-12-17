@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { listSessions, getSession, deleteSession } from '../lib/history'
+import { draftKey } from '../lib/livingDocument'
 import type { SavedSession, SavedSessionSummary } from '../types'
 import { SettingsMenu } from '../lib/settings'
 import { Network } from 'lucide-react'
@@ -51,6 +52,7 @@ export default function HomePage({ onNew, onOpen }: Props) {
     setDeleting(id)
     try {
       await deleteSession(id)
+      try { localStorage.removeItem(draftKey(id)) } catch { /* Storage may be disabled. */ }
       setSessions(prev => prev.filter(s => s.id !== id))
       setConfirmDelete(null)
     } catch {
@@ -128,6 +130,7 @@ export default function HomePage({ onNew, onOpen }: Props) {
                     className={`flex-1 min-w-0 text-left ${!isConfirming && !isOpening ? 'cursor-pointer' : 'cursor-default'}`}
                   >
                     <div className="flex items-baseline gap-2.5">
+                      {session.fork_round && <span className="shrink-0 rounded bg-[var(--c-surface)] px-1.5 py-0.5 text-[11px] text-[var(--c-secondary)]">Fork · R{session.fork_round}</span>}
                       <span className={`text-[13px] font-medium truncate ${isOpening ? 'text-[var(--c-secondary)]' : 'text-[var(--c-fg)]'}`}>
                         {session.name || session.topic}
                       </span>

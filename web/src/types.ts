@@ -38,6 +38,7 @@ export interface SessionConfig extends CodexChoice {
 
 export interface SessionStartEvent {
   type: 'session_start'
+  branch?: { parent_session_id: string; round: number; direction: string }
   topic: string
   agents: Array<{ name: string; role: string; model: string }>
   discussion_rounds: number
@@ -85,6 +86,15 @@ export interface AgentResponseEvent {
   ts: string
 }
 
+export interface DirectorEvent {
+  type: 'director'
+  action: 'pause_requested' | 'paused' | 'resumed' | 'skip_requested' | 'skipped' | 'invite_requested' | 'invited' | 'expired'
+  name?: string
+  role?: string
+  round?: number
+  ts: string
+}
+
 export interface InterventionEvent {
   type: 'intervention'
   kind: 'challenge' | 'constraint' | 'reply' | 'vote'
@@ -107,6 +117,7 @@ export interface RoundEndEvent {
 
 export interface RoundExtractionEvent {
   type: 'round_extraction'
+  draft_sections?: Array<{ id: string; title: string; body: string }>
   round: number
   summary: string
   decisions_added: string[]
@@ -193,6 +204,7 @@ export type SessionEvent = { usage?: SessionUsage } & (
   | RoundEndEvent
   | RoundExtractionEvent
   | InterventionEvent
+  | DirectorEvent
   | VoteResultEvent
   | ReviewEvent
   | ClarificationRequestEvent
@@ -215,6 +227,7 @@ export type SessionStatus =
 
 export interface SavedSessionSummary {
   id: string
+  fork_round?: number | null
   name: string
   topic: string
   status: 'done' | 'error'

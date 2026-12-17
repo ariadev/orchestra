@@ -16,15 +16,26 @@ export function decisionState(events: SessionEvent[]) {
   const votes: VoteResultEvent[] = []
   let pending = false
   let round = 0
+  function beginRound(number: number) {
+    if (number === round) return
+    agents.forEach(agent => { agent.activity = 'Waiting for turn' })
+    round = number
+  }
   let review: ReviewEvent | undefined
   for (const event of events) {
     switch (event.type) {
       case 'session_start':
         event.agents.forEach(({ name }) => member(name))
         break
+      case 'director':
+        if (event.action === 'invited' && event.name) member(event.name).activity = 'Joined'
+        if (event.action === 'skipped' && event.name) {
+          if (event.round) beginRound(event.round)
+          member(event.name).activity = 'Skipped'
+        }
+        break
       case 'round_start':
-        agents.forEach(agent => { agent.activity = 'Waiting for turn' })
-        round = event.round
+        beginRound(event.round)
         break
       case 'facilitator_framing':
         questions = event.questions

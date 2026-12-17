@@ -5,7 +5,8 @@ import { nextPreview } from '../src/lib/preview.ts'
 const delta = (delta, stage = 'agent', agent = 'Ada') => ({ type: 'answer_delta', stage, agent, delta })
 
 test('preview keeps whitespace across chunks and incidental activity', () => {
-  const draft = [delta('hello'), { type: 'tool_activity' }, delta(' '), { type: 'intervention' }, delta('دنیا\n')]
+  const draft = [delta('hello'), { type: 'tool_activity' }, delta(' '), { type: 'intervention' },
+    { type: 'director', action: 'pause_requested' }, delta('دنیا\n')]
     .reduce(nextPreview, null)
   assert.deepEqual(draft, { agent: 'Ada', stage: 'agent', text: 'hello دنیا\n' })
   assert.equal(nextPreview(draft, delta('new', 'agent', 'Ben')).text, 'new')

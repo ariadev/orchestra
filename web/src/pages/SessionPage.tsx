@@ -1,3 +1,10 @@
+import './Workspace.css'
+import { Branch } from './Branch'
+import { Director } from './Director'
+import { Meeting } from './Meeting'
+import { LivingDocument } from './LivingDocument'
+import { FileText, MessageSquare, SlidersHorizontal, Users } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { Chart, ToolActivity } from './Tools'
 import { DecisionBoard, Intervention, VoteResult } from './DecisionBoard'
 import { nextPreview, type Preview } from '../lib/preview'
@@ -16,6 +23,7 @@ import type {
   AgentThinkingEvent,
   ClarificationAnswerEvent,
   ClarificationRequestEvent,
+  DirectorEvent,
   FacilitatorFramingEvent,
   ReviewEvent,
   RoundExtractionEvent,
@@ -49,9 +57,22 @@ const STATUS_COLORS: Record<SessionStatus, string> = {
   error: 'text-[var(--c-error)]',
 }
 
-type Props =
-  | { mode: 'live'; sessionId: string; config: SessionConfig; onBack: () => void }
-  | { mode: 'replay'; session: SavedSession; onBack: () => void }
+export type SessionSource =
+  | { mode: 'live'; sessionId: string; config: SessionConfig }
+  | { mode: 'replay'; session: SavedSession }
+
+type Props = SessionSource & {
+  onBack: () => void
+  onBranch: (id: string, config: SessionConfig) => void
+  switcher: ReactNode
+  visible: boolean
+}
+
+const directorLabels: Record<DirectorEvent['action'], string> = {
+  pause_requested: 'Pause requested', paused: 'Paused before turn', resumed: 'Resumed',
+  skip_requested: 'Skip requested', skipped: 'Turn skipped', invite_requested: 'Invitation requested',
+  invited: 'Expert joined', expired: 'No further turns for pending controls',
+}
 
 export default function SessionPage(props: Props) {
   const [preview, setPreview] = useState<Preview | null>(null)
@@ -83,6 +104,10 @@ export default function SessionPage(props: Props) {
   const [agentsCollapsed, setAgentsCollapsed] = useState(false)
   const [topicDialogOpen, setTopicDialogOpen] = useState(false)
   const [showBoard, setShowBoard] = useState(false)
+  const [meeting, setMeeting] = useState(false)
+  const [documentOpen, setDocumentOpen] = useState(false)
+  const [directing, setDirecting] = useState(false)
+  const [paused, setPaused] = useState(false)
   const [reply, setReply] = useState<ReplyTarget>()
   const [replySent, setReplySent] = useState(false)
   useEffect(() => {
@@ -126,7 +151,16 @@ export default function SessionPage(props: Props) {
           // status stays 'framing' until round_start; skeleton disappears when this event arrives
         } else if (event.type === 'round_start') {
           setStatus('running')
+        } else if (event.type === 'director') {
+          if (event.action === 'paused') {
+            setPaused(true)
+            setDirecting(true)
+          } else if (event.action === 'resumed') setPaused(false)
         } else if (event.type === 'clarification_request') {
+          setMeeting(false)
+          setDocumentOpen(false)
+          setShowBoard(false)
+          atBottomRef.current = true
           setStatus('awaiting_clarification')
         } else if (event.type === 'clarification_answer') {
           setStatus('running')
@@ -156,7 +190,7 @@ export default function SessionPage(props: Props) {
       feedRef.current.scrollTop = feedRef.current.scrollHeight
     }
   }, [])
-  useEffect(followTranscript, [events, showBoard, preview, agentsCollapsed, followTranscript])
+  useEffect(followTranscript, [events, showBoard, preview, agentsCollapsed, followTranscript, props.visible, meeting, documentOpen])
 
   function handleScroll() {
     const el = feedRef.current
@@ -187,6 +221,7 @@ export default function SessionPage(props: Props) {
   const legacyTokens = usage ? 0 : events.reduce((sum, e) => sum + ('tokens' in e ? e.tokens || 0 : 0), 0)
   const sessionId = props.mode === 'live' ? props.sessionId : undefined
   const active = !!sessionId && ['framing', 'running', 'awaiting_clarification'].includes(status)
+  const workspaceId = props.mode === 'live' ? props.sessionId : props.session.id
   const topic = props.mode === 'replay' ? props.session.topic : props.config.topic
   const framing = events.find((e): e is FacilitatorFramingEvent => e.type === 'facilitator_framing')
   const name = props.mode === 'replay' ? props.session.name : framing?.title
@@ -223,7 +258,7 @@ export default function SessionPage(props: Props) {
         </div>
         <div className="flex items-center gap-3 shrink-0">
           <span className={`text-[11px] font-mono ${STATUS_COLORS[status]}`}>
-            {STATUS_TEXT[status]}
+            {paused && active ? 'paused' : STATUS_TEXT[status]}
           </span>
           <SettingsMenu />
         </div>
@@ -247,88 +282,121 @@ export default function SessionPage(props: Props) {
       )}
 
       {/* ── Event feed ─────────────────────────────────────── */}
-      <nav className="grid grid-cols-2 lg:hidden border-b border-[var(--c-border)] text-xs">
-        {['Transcript', 'Decision board'].map((tab, i) => (
-          <button key={tab} aria-pressed={showBoard === Boolean(i)} onClick={() => setShowBoard(Boolean(i))}
-            className="py-3 text-[var(--c-secondary)] aria-pressed:text-[var(--c-fg)] aria-pressed:bg-[var(--c-surface)]">
-            {tab}{!i && status === 'awaiting_clarification' && ' · Reply needed'}
-          </button>
-        ))}
-      </nav>
+      <div className="shrink-0 max-h-[42dvh] overflow-y-auto border-b border-[var(--c-border)]">
+        <div className="flex flex-wrap items-center gap-1 px-2 py-1.5 sm:px-4 text-xs">
+          <nav aria-label="Workspace" className="workspace-tabs flex items-center gap-1">
+            <button aria-pressed={!showBoard && !meeting && !documentOpen}
+              onClick={() => { setShowBoard(false); setMeeting(false); setDocumentOpen(false) }}>
+              <MessageSquare size={14} />Transcript{status === 'awaiting_clarification' && ' · Reply needed'}
+            </button>
+            <button aria-pressed={!showBoard && meeting && !documentOpen}
+              onClick={() => { setShowBoard(false); setMeeting(true); setDocumentOpen(false) }}>
+              <Users size={14} />Meeting
+            </button>
+            <button aria-pressed={!showBoard && documentOpen}
+              onClick={() => { setShowBoard(false); setDocumentOpen(showBoard || !documentOpen) }}>
+              <FileText size={14} />Document
+            </button>
+            <span className="contents lg:hidden"><button aria-pressed={showBoard} onClick={() => setShowBoard(true)}>Decision board</button></span>
+          </nav>
+          {props.switcher}
+          {active && <button className="ml-auto flex items-center gap-1.5 px-2 py-1.5 rounded aria-expanded:bg-[var(--c-surface)]"
+            aria-expanded={directing} onClick={() => setDirecting(!directing)}>
+            <SlidersHorizontal size={14} />Director{paused && ' · Paused'}
+          </button>}
+          <div className={`min-w-0 max-w-full ${!active ? 'ml-auto' : ''}`}>
+            <Branch sessionId={workspaceId} events={events} onStart={props.onBranch} />
+          </div>
+        </div>
+        {active && sessionId && <div hidden={!directing} className="px-4 pb-2">
+          <Director sessionId={sessionId} events={events} />
+        </div>}
+      </div>
       <div className="flex flex-1 min-h-0">
-        <main id="session-transcript" className={`relative min-w-0 flex-1 lg:block ${showBoard ? 'hidden' : ''}`}>
-          <div ref={feedRef} onScroll={handleScroll} className="h-full overflow-y-auto [overflow-wrap:anywhere]">
-            <div dir={dir} className="max-w-[680px] lg:max-w-none mx-auto px-5 py-5">
-              {status === 'connecting' && events.length === 0 && (
-                <p className="text-[12px] text-[var(--c-muted-2)] py-4">Connecting to session…</p>
-              )}
-
-              {visibleEvents.map((event, i) => event.type === 'agent_thinking' && (
-                status === 'error' || status === 'done' ||
-                (preview?.stage === 'agent' && preview.agent === event.agent)
-              ) ? null : (
-                <EventBlock
-                  key={i}
-                  event={event}
-                  collapsed={agentsCollapsed}
-                  onReply={active ? setReply : undefined}
-                  sessionId={sessionId}
-                  allEvents={events}
-                  dir={dir}
-                  title={title}
-                />
-              ))}
-
-              {preview && (
-                <div className="py-3 ps-3 border-s-2 border-[var(--c-border)] mb-2">
-                  <span className="text-[13px] font-semibold">{preview.agent}</span>
-                  <span className="mx-2 text-xs text-[var(--c-muted)]">
-                    {preview.stage === 'agent' ? 'responding' : preview.stage}…
-                  </span>
-                  {!(agentsCollapsed && preview.stage === 'agent') && (
-                    <div className="prose-session whitespace-pre-wrap mt-2">{preview.text}</div>
+        <main id={`session-transcript-${workspaceId}`} className={`session-workspace min-w-0 flex-1 lg:block ${showBoard ? 'hidden' : ''}`}>
+          <div className={`workspace-panes ${documentOpen ? 'with-document' : ''}`}>
+            {meeting && <div className="workspace-conversation overflow-y-auto">
+              <Meeting events={events} status={status} preview={preview}
+                onReply={active ? response => setReply({ response }) : undefined} />
+            </div>}
+            <div className="workspace-conversation relative" hidden={meeting}>
+              <div ref={feedRef} onScroll={handleScroll} className="h-full overflow-y-auto [overflow-wrap:anywhere]">
+                <div dir={dir} className="max-w-[680px] lg:max-w-none mx-auto px-5 py-5">
+                  {status === 'connecting' && events.length === 0 && (
+                    <p className="text-[12px] text-[var(--c-muted-2)] py-4">Connecting to session…</p>
                   )}
+
+                  {visibleEvents.map((event, i) => event.type === 'agent_thinking' && (
+                    status === 'error' || status === 'done' ||
+                    (preview?.stage === 'agent' && preview.agent === event.agent)
+                  ) ? null : (
+                    <EventBlock
+                      key={i}
+                      event={event}
+                      collapsed={agentsCollapsed}
+                      onReply={active ? setReply : undefined}
+                      sessionId={sessionId}
+                      allEvents={events}
+                      dir={dir}
+                      title={title}
+                    />
+                  ))}
+
+                  {preview && (
+                    <div className="py-3 ps-3 border-s-2 border-[var(--c-border)] mb-2">
+                      <span className="text-[13px] font-semibold">{preview.agent}</span>
+                      <span className="mx-2 text-xs text-[var(--c-muted)]">
+                        {preview.stage === 'agent' ? 'responding' : preview.stage}…
+                      </span>
+                      {!(agentsCollapsed && preview.stage === 'agent') && (
+                        <div className="prose-session whitespace-pre-wrap mt-2">{preview.text}</div>
+                      )}
+                    </div>
+                  )}
+
+                  {!preview && status === 'framing' &&
+                    props.mode === 'live' &&
+                    !events.some(e => e.type === 'facilitator_framing') && (
+                    <FramingSkeleton />
+                  )}
+
+                  {canRetry && (
+                    <div className="text-xs my-4">
+                      <button className="border border-[var(--c-border)] rounded px-3 py-2" onClick={retry}>
+                        Retry synthesis only
+                      </button>
+                      <p className="mt-2">Uses one Codex call. Your completed rounds will not run again.</p>
+                      {retryError && <p role="alert" className="text-[var(--c-error)]">{retryError}</p>}
+                    </div>
+                  )}
+                  {!preview && status === 'synthesizing' &&
+                    !events.some(e => e.type === 'synthesis') && (
+                    <SynthesisSkeleton />
+                  )}
+
+                  <div className="h-16" />
                 </div>
-              )}
+              </div>
 
-              {!preview && status === 'framing' &&
-                props.mode === 'live' &&
-                !events.some(e => e.type === 'facilitator_framing') && (
-                <FramingSkeleton />
-              )}
-
-              {canRetry && (
-                <div className="text-xs my-4">
-                  <button className="border border-[var(--c-border)] rounded px-3 py-2" onClick={retry}>
-                    Retry synthesis only
-                  </button>
-                  <p className="mt-2">Uses one Codex call. Your completed rounds will not run again.</p>
-                  {retryError && <p role="alert" className="text-[var(--c-error)]">{retryError}</p>}
-                </div>
-              )}
-              {!preview && status === 'synthesizing' &&
-                !events.some(e => e.type === 'synthesis') && (
-                <SynthesisSkeleton />
-              )}
-
-              <div className="h-16" />
+              {/* ── Floating collapse toggle ────────────────────────── */}
+              <div className="absolute bottom-5 left-0 right-0 flex justify-center pointer-events-none">
+                <button
+                  onClick={() => setAgentsCollapsed(v => !v)}
+                  className="pointer-events-auto flex items-center gap-1.5 text-[11px] text-[var(--c-muted-2)] border border-[var(--c-border)] bg-[var(--c-bg-alpha)] backdrop-blur-sm rounded-full px-4 py-1.5 hover:text-[var(--c-secondary)] hover:border-[var(--c-muted)] transition-colors"
+                >
+                  {agentsCollapsed
+                    ? <><Eye size={13} className="shrink-0" /><span>expand responses</span></>
+                    : <><EyeOff size={13} className="shrink-0" /><span>collapse responses</span></>
+                  }
+                </button>
+              </div>
+            </div>
+            <div className={`workspace-document flex-col ${documentOpen ? 'flex' : 'hidden'}`}>
+              <LivingDocument events={events} sessionId={workspaceId} title={title} active={active} />
             </div>
           </div>
-
-          {/* ── Floating collapse toggle ────────────────────────── */}
-          <div className="absolute bottom-5 left-0 right-0 flex justify-center pointer-events-none">
-            <button
-              onClick={() => setAgentsCollapsed(v => !v)}
-              className="pointer-events-auto flex items-center gap-1.5 text-[11px] text-[var(--c-muted-2)] border border-[var(--c-border)] bg-[var(--c-bg-alpha)] backdrop-blur-sm rounded-full px-4 py-1.5 hover:text-[var(--c-secondary)] hover:border-[var(--c-muted)] transition-colors"
-            >
-              {agentsCollapsed
-                ? <><Eye size={13} className="shrink-0" /><span>expand responses</span></>
-                : <><EyeOff size={13} className="shrink-0" /><span>collapse responses</span></>
-              }
-            </button>
-          </div>
         </main>
-        <SessionDivider onResize={followTranscript} />
+        <SessionDivider controls={`session-transcript-${workspaceId}`} onResize={followTranscript} />
         <aside aria-label="Decision board" className={`w-full overflow-y-auto lg:block lg:w-[calc(var(--board-width,36%)_-_0.375rem)] ${showBoard ? '' : 'hidden'}`}>
           <DecisionBoard responding={preview?.stage === 'agent' ? preview.agent : undefined}
             events={events} status={status} sessionId={sessionId}
@@ -393,6 +461,9 @@ interface EventBlockProps {
 
 const EventBlock = memo(function EventBlock({ event, collapsed, sessionId, allEvents, dir, title, onReply }: EventBlockProps) {
   switch (event.type) {
+    case 'director': return <div className="my-2 text-xs text-[var(--c-secondary)]">
+      Director · {directorLabels[event.action]}{event.name && <> · <bdi>{event.name}</bdi></>}{event.role && <> · <bdi>{event.role}</bdi></>}
+    </div>
     case 'tool_activity':         return <ToolActivity event={event} />
     case 'intervention':          return <Intervention event={event} />
     case 'vote_result':           return <VoteResult event={event} />
@@ -424,6 +495,7 @@ function SessionStartBlock({ event }: { event: SessionStartEvent }) {
     <div className="py-3 border-b border-[var(--c-border-subtle)] mb-1">
       <div className="text-[11px] text-[var(--c-muted)] font-mono mb-1.5">◆ session init</div>
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[12px] text-[var(--c-secondary)]">
+        {event.branch && <strong>Forked after round {event.branch.round}</strong>}
         <span>{event.agents.length} member{event.agents.length !== 1 ? 's' : ''}</span>
         <Dot />
         <span>up to {event.discussion_rounds} round{event.discussion_rounds !== 1 ? 's' : ''}</span>

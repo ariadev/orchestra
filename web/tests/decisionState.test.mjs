@@ -2,6 +2,18 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { citedEvidence, decisionState, stanceGroups, tally } from '../src/lib/decisionState.ts'
 
+test('director skips before round start and new seats are reflected in the board', () => {
+  const board = decisionState([
+    { type: 'session_start', agents: [{ name: 'A' }, { name: 'B' }] },
+    { type: 'director', action: 'skipped', name: 'A', round: 1 },
+    { type: 'round_start', round: 1 },
+    { type: 'director', action: 'invited', name: 'C', round: 1 },
+  ])
+  assert.deepEqual(board.agents.map(a => [a.name, a.activity]), [
+    ['A', 'Skipped'], ['B', 'Waiting for turn'], ['C', 'Joined'],
+  ])
+})
+
 test('latest open questions replace resolved ones while decisions accumulate', () => {
   const events = [
     { type: 'facilitator_framing', questions: ['Scope?'] },

@@ -18,6 +18,7 @@ export function nextPreview(current: Preview | null, event: SessionEvent | Answe
       return { stage, agent, text: previous + delta }
     }
     case 'tool_activity':
+    case 'director':
     case 'intervention':
       return current
     default:

@@ -1,0 +1,43 @@
+.session-workspace {
+  container: workspace / inline-size;
+}
+
+.workspace-panes {
+  display: flex;
+  height: 100%;
+}
+
+.workspace-panes > * {
+  min-width: 0;
+  flex: 1;
+}
+
+/* Document takes over a narrow pane and docks beside the conversation when both fit. */
+@container workspace (width < 790px) {
+  .workspace-panes.with-document > .workspace-conversation { display: none; }
+}
+
+@container workspace (width >= 790px) {
+  .workspace-document { border-left: 1px solid var(--c-border); }
+}
+
+.workspace-tabs button {
+  display: inline-flex;
+  gap: 0.4rem;
+  align-items: center;
+  justify-content: center;
+  padding: 0.65rem 0.85rem;
+  border-radius: 0.4rem;
+  color: var(--c-secondary);
+}
+
+.workspace-tabs button:hover, .workspace-tabs button[aria-pressed=true] {
+  background: var(--c-surface);
+  color: var(--c-fg);
+}
+
+@media (max-width: 639px) {
+  .workspace-tabs { width: 100%; }
+  .workspace-tabs button { flex: 1; padding-inline: 0.25rem; }
+  .workspace-tabs svg { display: none; }
+}

@@ -13,7 +13,7 @@ function savedSplit() {
   return initial
 }
 
-export function SessionDivider({ onResize }: { onResize: () => void }) {
+export function SessionDivider({ controls, onResize }: { controls: string; onResize: () => void }) {
   const [split, setSplit] = useState(savedSplit)
   const divider = useRef<HTMLDivElement>(null)
   const start = useRef<{ x: number; width: number; split: number }>()
@@ -34,7 +34,7 @@ export function SessionDivider({ onResize }: { onResize: () => void }) {
 
   return (
     <div ref={divider} role="separator" tabIndex={0} aria-orientation="vertical"
-      aria-label="Resize transcript and decision board" aria-controls="session-transcript"
+      aria-label="Resize transcript and decision board" aria-controls={controls}
       aria-valuemin={min} aria-valuemax={max} aria-valuenow={split}
       aria-valuetext={`Transcript ${split}%, decision board ${(100 - split).toFixed(1)}%`}
       title="Drag or use arrow keys to resize. Double-click to reset."

@@ -1,10 +1,10 @@
-import { useState } from 'react'
+import { memo, useState } from 'react'
 import { Check, Download, FilePenLine, Lock, MessageSquarePlus, Pencil, Unlock, X } from 'lucide-react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import type { SessionEvent } from '../types'
 import { intervene } from '../lib/api'
-import { collectDraft, draftMarkdown, readReviews, reviewRevision } from '../lib/livingDocument'
+import { collectDraft, draftKey, draftMarkdown, readReviews, reviewRevision } from '../lib/livingDocument'
 import type { Copy, Review, Reviews, Section } from '../lib/livingDocument'
 
 interface Props { events: SessionEvent[]; sessionId: string; active: boolean; title: string }
@@ -24,15 +24,18 @@ function Direction({ sessionId, current }: { sessionId: string; current: Copy })
   const [open, setOpen] = useState(false)
   const [kind, setKind] = useState<'challenge' | 'constraint'>('challenge')
   const [request, setRequest] = useState('')
+  const [share, setShare] = useState(false)
   const [message, setMessage] = useState('')
   const [sending, setSending] = useState(false)
-  const prefix = `Improve the draft section “${current.title || 'Deliverable'}”: `
+  const prefix = `Regarding draft section “${current.title || 'Deliverable'}”:\n` +
+    (share ? `Organizer's current copy:\n${current.body}\n\n` : '') + 'Request: '
   async function send() {
     setSending(true)
     try {
       await intervene(sessionId, kind, prefix + request.trim())
       setMessage('Sent to the team')
       setRequest('')
+      setShare(false)
       setOpen(false)
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Could not send. Please retry.')
@@ -43,14 +46,16 @@ function Direction({ sessionId, current }: { sessionId: string; current: Copy })
       <MessageSquarePlus size={13} /> Request improvement
     </button>
     {open && <fieldset disabled={sending} className="w-full min-w-0 space-y-2">
-      <textarea className={field} dir="auto" aria-label="Requested improvement" placeholder="What should the team change?" value={request}
-        onChange={e => setRequest(e.target.value)} maxLength={1500 - prefix.length} />
+      <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={share} onChange={e => setShare(e.target.checked)} />Include current section text</label>
+      <textarea className={field} dir="auto" aria-label="Requested improvement" placeholder="What should the team change or preserve?" value={request}
+        onChange={e => setRequest(e.target.value)} maxLength={1500} />
       <div className="flex gap-2 flex-wrap">
         {(['challenge', 'constraint'] as const).map(value => <button key={value} aria-pressed={kind === value}
           className={`${button} capitalize aria-pressed:bg-[var(--c-surface)]`} onClick={() => setKind(value)}>{value}</button>)}
         <button className={primary} disabled={!request.trim() || prefix.length + request.length > 1500} onClick={send}>Send to team</button>
       </div>
-      <p className={muted}>Sends the heading and request only. Constraints are binding for the discussion.</p>
+      <p className={muted}>{prefix.length + request.length}/1500 · {share ? 'Shares the section with the team.' : 'Sends the heading and request only.'} Constraints are binding for the discussion.</p>
+      {prefix.length + request.length > 1500 && <p role="alert" className="text-xs text-[var(--c-error)]">Shorten your request or uncheck the section and paste only the relevant excerpt.</p>}
     </fieldset>}
     {message && <span role="status" className={muted}>{message}</span>}
   </>
@@ -114,12 +119,12 @@ function download(title: string, sections: Section[]) {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-export function LivingDocument(props: Props) {
+export const LivingDocument = memo(function LivingDocument(props: Props) {
   return <Workspace key={props.sessionId} {...props} />
-}
+})
 
 function Workspace({ events, sessionId, active, title }: Props) {
-  const key = `orchestra:draft:v1:${sessionId}`
+  const key = draftKey(sessionId)
   const [state, setState] = useState<{ reviews: Reviews; failed: boolean }>(() => {
     try { return { reviews: readReviews(localStorage.getItem(key)), failed: false } }
     catch { return { reviews: {}, failed: true } }

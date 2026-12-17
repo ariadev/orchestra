@@ -1,5 +1,7 @@
 import type { SessionEvent } from '../types'
 
+export const draftKey = (sessionId: string) => `orchestra:draft:v1:${sessionId}`
+
 export interface Copy { title: string; body: string }
 interface Version extends Copy { round: number }
 export interface Review {
