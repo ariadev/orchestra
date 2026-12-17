@@ -1,3 +1,4 @@
+import { documentError, encodeDocument } from '../lib/documents'
 import { ToolSetup, defaultTools } from './Tools'
 import { useEffect, useRef, useState } from 'react'
 import { createSession } from '../lib/api'
@@ -69,6 +70,7 @@ export default function SetupPage({ onStart, onBack }: Props) {
   const [responseStyle, setResponseStyle] = useState<ResponseStyle>('normal')
   const [language, setLanguage] = useState<Language>('english')
   const [rounds, setRounds] = useState(3)
+  const [files, setFiles] = useState<File[]>([])
   const [tools, setTools] = useState(defaultTools)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -88,7 +90,7 @@ export default function SetupPage({ onStart, onBack }: Props) {
   const personaAbortRef = useRef<AbortController | null>(null)
   const suggestionAbortRef = useRef<AbortController | null>(null)
 
-  const canStart = ready && topic.trim().length > 0 && agents.length > 0 && !loading
+  const canStart = (!tools.enabled || !documentError(files)) && ready && topic.trim().length > 0 && agents.length > 0 && !loading
 
   // ── Suggestion ───────────────────────────────────────────────────────────
 
@@ -258,7 +260,7 @@ export default function SetupPage({ onStart, onBack }: Props) {
         discussion_rounds: rounds,
       }
       const sessionId = await createSession({
-        ...(tools.enabled && { tools }),
+        ...(tools.enabled && { tools: { ...tools, documents: await Promise.all(files.map(encodeDocument)) } }),
         ...config,
         agents: config.agents.map(({ id: _id, ...agent }) => agent),
       })
@@ -504,7 +506,7 @@ export default function SetupPage({ onStart, onBack }: Props) {
           </p>
         </section>
 
-        <ToolSetup tools={tools} onChange={setTools} disabled={loading} />
+        <ToolSetup files={files} onFiles={setFiles} tools={tools} onChange={setTools} disabled={loading} />
 
         {/* ── Error ─────────────────────────────────────────── */}
         {error && (

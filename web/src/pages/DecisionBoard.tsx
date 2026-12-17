@@ -1,3 +1,4 @@
+import { Evidence } from './Tools'
 import { useState } from 'react'
 import { CheckCircle2, CircleHelp, PanelsTopLeft, Vote } from 'lucide-react'
 import type { InterventionEvent, SessionEvent, SessionStatus, VoteResultEvent } from '../types'
@@ -109,6 +110,7 @@ export function DecisionBoard({ events, sessionId, status, maxRounds }: Props) {
         <span className={`${note} font-mono`}>{round ? `Round ${round} / ${maxRounds}` : `Max ${maxRounds} rounds`}</span>
       </div>
       {sessionId && active && <Composer sessionId={sessionId} pending={pending} results={votes.length} />}
+      <Evidence events={events} />
       {review && <div className={`${note} mb-4`}>
         <strong>Round {review.round} review · {review.decision}</strong>
         <p dir="auto">{review.reason}</p>
