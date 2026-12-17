@@ -124,18 +124,21 @@ export function DecisionBoard({ events, sessionId, status, maxRounds, responding
             </span>
           </summary>
           {!responses.length && <p className={`${note} px-3 pb-3`}>No responses yet.</p>}
-          {responses.map(event => (
-            <article key={event.round} className="border-t border-[var(--c-border-subtle)] p-3">
-              <h4 className={label}>Round {event.round}</h4>
-              {event.proposal && <p dir="auto" className="mt-1">{event.proposal}</p>}
-              {![event.proposal, event.argument, event.challenge, event.revision].some(Boolean) && (
-                <p dir="auto" className="mt-1 whitespace-pre-wrap">{event.content}</p>
-              )}
-              {[['Reason', event.argument], ['Challenge', event.challenge], ['Revision', event.revision]].map(([title, value]) => value && (
-                <div className={`${note} mt-2`} key={title}><strong>{title}</strong><p dir="auto">{value}</p></div>
-              ))}
-            </article>
-          ))}
+          <div role="region" aria-label={`${name} reasoning`} tabIndex={0}
+            className="h-64 max-h-[50dvh] overflow-y-auto overscroll-contain empty:hidden">
+            {responses.map(event => (
+              <article key={event.round} className="border-t border-[var(--c-border-subtle)] p-3">
+                <h4 className={label}>Round {event.round}</h4>
+                {event.proposal && <p dir="auto" className="mt-1">{event.proposal}</p>}
+                {![event.proposal, event.argument, event.challenge, event.revision].some(Boolean) && (
+                  <p dir="auto" className="mt-1 whitespace-pre-wrap">{event.content}</p>
+                )}
+                {[['Reason', event.argument], ['Challenge', event.challenge], ['Revision', event.revision]].map(([title, value]) => value && (
+                  <div className={`${note} mt-2`} key={title}><strong>{title}</strong><p dir="auto">{value}</p></div>
+                ))}
+              </article>
+            ))}
+          </div>
         </details>
       ))}
       <Evidence events={events} />
