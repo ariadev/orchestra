@@ -142,6 +142,7 @@ def round_extraction(
     items_added: list,
     open_items: list,
     blocker: dict | None = None,
+    draft_sections: list[dict[str, str]] | None = None,
 ) -> None:
     _emit({
         "type": "round_extraction",
@@ -152,6 +153,7 @@ def round_extraction(
         "items_added": items_added,
         "open_items": open_items,
         **({"blocker": blocker} if blocker is not None else {}),
+        **({"draft_sections": draft_sections} if draft_sections else {}),
         "ui": {
             "label": f"{_UI['round_extraction']} round {round_num}",
             "summary_label": "Round Summary",

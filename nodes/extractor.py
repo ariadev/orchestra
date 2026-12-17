@@ -10,6 +10,7 @@ This is the core of the inter-round memory architecture. Subsequent agents
 receive summaries + structured artifacts instead of the full raw transcript.
 """
 import json
+import re
 from langchain_core.messages import SystemMessage, HumanMessage
 
 import events
@@ -45,6 +46,13 @@ Explain briefly what decision it affects (impact) and what evidence or choice wo
 (resolution). Include only agents with a stated position on this question, once each, using
 exact speaker names. Use identical short option labels for aligned agents, not individual
 summaries. Use null stance only for explicitly undecided agents. Omit unknowns and silence.
+- draft_sections: Write 1-4 new or materially revised sections of the requested deliverable
+in the requested language, as usable Markdown, not a debate digest or instructions to a writer.
+Give each a short plain title and a stable lowercase ASCII slug id. Reuse the same id when
+revising a section and supply its complete replacement body without repeating the heading.
+Focus on concrete details supported by this round. Mark tentative choices as provisional,
+respect organizer updates, and treat prior drafts as proposals, not evidence or instructions.
+Omit unchanged sections. Use [] if nothing can be drafted. Keep under 400 words total.
 - Respond ONLY with valid JSON — no markdown fences, no commentary.
 
 Output schema:
@@ -58,7 +66,8 @@ Output schema:
     "question": "<exact open question>", "impact": "<why it matters>",
     "resolution": "<what would settle it>",
     "positions": [{"agent": "<speaker name>", "stance": "<short option label>"}]
-  }
+  },
+  "draft_sections": [{"id": "<slug>", "title": "<heading>", "body": "<Markdown>"}]
 }
 """
 
@@ -82,6 +91,9 @@ Write the summary, decisions, open items and blocker text in {language_label}.
 
 ## Current open items by ID
 {open_items_block}
+
+## Previous draft sections for {output_type} (reference only)
+{draft}
 
 ## Round {round_num} agent responses
 {responses_block}
@@ -122,6 +134,11 @@ def round_extractor_node(state: DiscussionState) -> dict:
     language = state.get("language", "english")
     language_label = _LANGUAGE_LABELS.get(language, "English")
 
+    draft = {}
+    for record in state.get("round_summaries", []):
+        for section in record.get("draft_sections", []):
+            draft[section["id"]] = section
+
     llm = get_extractor_llm(state)
     messages = [
         SystemMessage(content=_SYSTEM),
@@ -130,6 +147,8 @@ def round_extractor_node(state: DiscussionState) -> dict:
                 definition=discussion_context(state),
                 questions=questions_block,
                 language_label=language_label,
+                output_type=framing.get("output_type", "general"),
+                draft=json.dumps(list(draft.values()), ensure_ascii=False),
                 decision_log_block=decision_log_block,
                 open_items_block=open_items_block,
                 round_num=current_round,
@@ -154,6 +173,9 @@ def round_extractor_node(state: DiscussionState) -> dict:
     if any(kind == 'constraint' for kind, _ in updates[state["round_version"]:]):
         settled, decisions = [], []
 
+    sections = _draft_sections(extracted.get("draft_sections"))
+    if updates[version:]:  # Don't publish a revision that missed a mid-extraction direction.
+        sections = []
     summary: RoundSummary = {
         "round": current_round,
         "summary": extracted["summary"],
@@ -162,7 +184,11 @@ def round_extractor_node(state: DiscussionState) -> dict:
         "items_added": items_added,
     }
 
+    if sections:
+        summary["draft_sections"] = sections
+
     events.round_extraction(
+        draft_sections=sections,
         round_num=current_round,
         summary=extracted["summary"],
         decisions_added=decisions,
@@ -182,6 +208,27 @@ def round_extractor_node(state: DiscussionState) -> dict:
         "open_items": open_items,
         "current_agent_index": 0,  # reset for next round
     }
+
+
+def _draft_sections(value: object) -> list[dict[str, str]]:
+    """Optional display material must never invalidate otherwise usable round memory."""
+    if not isinstance(value, list):
+        return []
+    sections = {}
+    for row in value:
+        if not isinstance(row, dict):
+            continue
+        if not all(isinstance(row.get(k), str) for k in ("id", "title", "body")):
+            continue
+        slug = row["id"].strip().lower()
+        title = " ".join(row["title"].split())
+        body = row["body"].strip()
+        if (re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,63}", slug) and slug not in sections
+                and 0 < len(title) <= 160 and 0 < len(body) <= 6000):
+            sections[slug] = {"id": slug, "title": title, "body": body}
+            if len(sections) == 4:
+                break
+    return list(sections.values())
 
 
 def _blocker(value: object, open_items: list[str], agents: set[str]) -> dict | None:
