@@ -1,0 +1,59 @@
+/* The split pane can be narrow even on a large desktop. */
+.decision-board {
+  container: board / inline-size;
+  padding: clamp(0.625rem, 3%, 1.5rem);
+}
+
+.board-header, .board-pair, .board-agents, .board-comparison {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  column-gap: 0.875rem;
+}
+
+.board-header, .board-comparison {
+  gap: 0.875rem;
+  margin-bottom: 1rem;
+}
+
+.board-agents, .board-round-positions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  column-gap: 0.875rem;
+  align-items: start;
+}
+
+.board-comparison {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 215px), 1fr));
+}
+
+/* Match field heights across each row of proposals without forcing a wide table. */
+@supports (grid-template-rows: subgrid) {
+  .board-comparison > article {
+    display: grid;
+    grid-row: span 7; /* heading, five proposal fields, evidence */
+    grid-template-rows: subgrid;
+    row-gap: 0;
+  }
+}
+
+@container board (min-width: 580px) {
+  .board-header, .board-pair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .board-pair > :only-child {
+    grid-column: 1 / -1;
+  }
+}
+
+@container board (max-width: 330px) {
+  .board-header, .board-comparison {
+    gap: 0.5rem;
+    margin-bottom: 0.75rem;
+  }
+
+  .board-stance {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.25rem;
+  }
+}

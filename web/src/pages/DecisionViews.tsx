@@ -29,7 +29,7 @@ export function Consensus({ board }: { board: BoardState }) {
       {!!blocker.positions.length && <div className="mt-3 border-t border-[var(--c-border)] pt-2">
         <h4 className={muted}>Consensus map · Analyst assessment, not a vote</h4>
         {stanceGroups(board).map(([stance, names]) => (
-          <div key={JSON.stringify([stance, typeof stance])} className="mt-2 grid grid-cols-2 gap-2">
+          <div key={JSON.stringify([stance, typeof stance])} className="board-stance mt-2 grid grid-cols-2 gap-2">
             <bdi className={heading}>{stance === undefined ? 'Not stated' : stance ?? 'Undecided'}</bdi>
             <div className="flex flex-wrap gap-1">{names.map(name => <bdi key={name}
               className="rounded bg-[var(--c-bg)] px-1.5">{name}</bdi>)}</div>
@@ -49,7 +49,7 @@ interface Actions {
 
 function ProposalActions({ response, actions }: { response: AgentResponseEvent; actions: Actions }) {
   const target = `${response.agent} (round ${response.round}): ${response.proposal || response.content}`
-  return <fieldset disabled={actions.sending} className="mt-2 flex flex-wrap gap-1 text-[11px] [&>button]:rounded [&>button]:border [&>button]:border-[var(--c-border)] [&>button]:px-2 [&>button]:py-1">
+  return <fieldset disabled={actions.sending} className="mt-2 min-w-0 flex flex-wrap gap-1 text-[11px] [&>button]:rounded [&>button]:border [&>button]:border-[var(--c-border)] [&>button]:px-2 [&>button]:py-1">
     <button onClick={() => actions.draft(`Test the assumptions behind this proposal by ${target}`)}>Challenge proposal</button>
     <button onClick={() => actions.draft(`Provide evidence for this claim by ${response.agent} (round ${response.round}): ${response.argument || response.proposal || response.content}`)}>Request evidence</button>
     <button disabled={actions.waiting} onClick={() => actions.send('vote')}>
@@ -68,32 +68,29 @@ export function Comparison({ board, events, actions }: { board: BoardState; even
   if (!responses.length) return <p className={panel}>Proposals will appear as agents respond.</p>
   return <section className="text-xs leading-relaxed text-[var(--c-body)]">
     <h3 className={`${heading} mb-2`}>Latest proposals · {responses.length}</h3>
-    {responses.length > 2 && <p className={`${muted} mb-2`}>Scroll sideways to compare all agents.</p>}
-    <div tabIndex={0} role="region" aria-label="Proposal comparison" className="overflow-x-auto rounded-lg border border-[var(--c-border)]">
-      <table className="w-full table-fixed text-left" style={{ minWidth: responses.length * 150 }}>
-        <thead className="bg-[var(--c-surface)]"><tr>{responses.map(r => (
-          <th key={r.agent} className="p-2"><bdi>{r.agent}</bdi> <span className={muted}>R{r.round}</span></th>
-        ))}</tr></thead>
-        <tbody className="[&_td]:align-top [&_td]:p-2 [&_td]:border [&_td]:border-[var(--c-border)]">
-          {fields.map(([field, label]) => <tr key={field}>{responses.map(r => (
-            <td key={r.agent}>
+    <div role="region" aria-label="Proposal comparison" className="board-comparison">
+      {responses.map(response => {
+        const sources = citedEvidence(response, events)
+        return <article key={response.agent} className="min-w-0 rounded-lg border border-[var(--c-border)]">
+          <h4 className={`${heading} flex items-center justify-between gap-2 rounded-t-lg bg-[var(--c-surface)] p-3`}>
+            <bdi>{response.agent}</bdi><span className={`${muted} shrink-0`}>R{response.round}</span>
+          </h4>
+          {fields.map(([field, label]) => (
+            <div key={field} className="border-t border-[var(--c-border)] p-3">
               <div className={muted}>{label}</div>
-              <p dir="auto">{r[field] || (field === 'proposal' ? r.content : 'Not stated')}</p>
-              {field === 'proposal' && actions && <ProposalActions response={r} actions={actions} />}
-            </td>
-          ))}</tr>)}
-          <tr>{responses.map(r => {
-            const sources = citedEvidence(r, events)
-            return <td key={r.agent}>
-              <div className={muted}>Cited evidence · {sources.length}</div>
-              {sources.map(source => <details key={source.id}>
-                <summary className="cursor-pointer">[{source.id}] <bdi>{source.query}</bdi></summary>
-                <ToolActivity event={source} />
-              </details>)}
-            </td>
-          })}</tr>
-        </tbody>
-      </table>
+              <p dir="auto">{response[field] || (field === 'proposal' ? response.content : 'Not stated')}</p>
+              {field === 'proposal' && actions && <ProposalActions response={response} actions={actions} />}
+            </div>
+          ))}
+          <div className="border-t border-[var(--c-border)] p-3">
+            <div className={muted}>Cited evidence · {sources.length}</div>
+            {sources.map(source => <details key={source.id}>
+              <summary className="cursor-pointer">[{source.id}] <bdi>{source.query}</bdi></summary>
+              <ToolActivity event={source} />
+            </details>)}
+          </div>
+        </article>
+      })}
     </div>
   </section>
 }
@@ -115,11 +112,13 @@ export function Timeline({ board }: { board: BoardState }) {
         <summary className="cursor-pointer">Round consensus map</summary>
         <Consensus board={{ ...board, snapshot: entry, finalized: false }} />
       </details>}
-      {agents.map(({ name, responses }) => {
-        const response = responses.find(r => r.round === entry.round)
-        const change = response?.revision || response?.proposal
-        return change && <p key={name} className="mt-2"><strong><bdi>{name}</bdi> · {response.revision ? 'Revision' : 'Proposal'} </strong><bdi>{change}</bdi></p>
-      })}
+      <div className="board-round-positions">
+        {agents.map(({ name, responses }) => {
+          const response = responses.find(r => r.round === entry.round)
+          const change = response?.revision || response?.proposal
+          return change && <p key={name} className="mt-2"><strong><bdi>{name}</bdi> · {response.revision ? 'Revision' : 'Proposal'} </strong><bdi>{change}</bdi></p>
+        })}
+      </div>
       {([['Settled', entry.decisions_added], ['Resolved', entry.items_resolved], ['Opened', entry.items_added]] as const)
         .map(([label, items]) => items?.map(item => <p key={label + item} className="mt-2">
           <span className={muted}>{label} · </span><bdi>{item}</bdi>

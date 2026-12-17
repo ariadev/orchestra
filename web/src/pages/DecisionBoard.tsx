@@ -1,3 +1,4 @@
+import './DecisionBoard.css'
 import { Evidence } from './Tools'
 import { useRef, useState } from 'react'
 import { CheckCircle2, ChevronRight, CircleHelp, PanelsTopLeft, Vote } from 'lucide-react'
@@ -130,74 +131,81 @@ export function DecisionBoard({ events, sessionId, status, maxRounds, responding
   const controls = useIntervention(sessionId, pending, votes.length)
   const writable = sessionId && active
   return (
-    <div className="p-4 max-w-xl lg:max-w-none mx-auto [overflow-wrap:anywhere]">
-      <div className="flex items-center justify-between gap-2 mb-4">
-        <h2 className={label}><PanelsTopLeft size={16} />Decision board</h2>
-        <span className={`${note} font-mono`}>{round ? `Round ${round} / ${maxRounds}` : `Max ${maxRounds} rounds`}</span>
-      </div>
-      <div role="group" aria-label="Decision views" className="flex gap-1 mb-3 rounded-lg bg-[var(--c-surface)] p-1">
-        {['Overview', 'Compare', 'Timeline'].map(name => (
-          <button key={name} onClick={() => setView(name)} aria-pressed={view === name}
-            className="flex-1 rounded py-2 text-xs text-[var(--c-secondary)] aria-pressed:bg-[var(--c-bg)] aria-pressed:text-[var(--c-fg)] aria-pressed:font-semibold">
-            {name}
-          </button>
-        ))}
-      </div>
-      {view === 'Overview' && <Consensus board={board} />}
+    <div className="decision-board [overflow-wrap:anywhere]">
+      <header className="board-header">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className={label}><PanelsTopLeft size={16} />Decision board</h2>
+          <span className={`${note} font-mono`}>{round ? `Round ${round} / ${maxRounds}` : `Max ${maxRounds} rounds`}</span>
+        </div>
+        <div role="group" aria-label="Decision views" className="flex gap-1 rounded-lg bg-[var(--c-surface)] p-1">
+          {['Overview', 'Compare', 'Timeline'].map(name => (
+            <button key={name} onClick={() => setView(name)} aria-pressed={view === name}
+              className="flex-1 rounded py-2 text-xs text-[var(--c-secondary)] aria-pressed:bg-[var(--c-bg)] aria-pressed:text-[var(--c-fg)] aria-pressed:font-semibold">
+              {name}
+            </button>
+          ))}
+        </div>
+      </header>
       {view === 'Compare' && <Comparison board={board} events={events} actions={writable ? controls : undefined} />}
-      {writable && view !== 'Timeline' && <div className="mt-3"><Composer controls={controls} /></div>}
+      <div className="board-pair">
+        {view === 'Overview' && <Consensus board={board} />}
+        {writable && view !== 'Timeline' && <Composer controls={controls} />}
+      </div>
       {view === 'Timeline' && <Timeline board={board} />}
       <div hidden={view !== 'Overview'}>
-      <h3 className={`${label} mb-2`}>Agents · {agents.length}</h3>
-      {agents.map(({ name, activity, responses }) => (
-        <details key={name} className={`${card} group`}>
-          <summary className={`${label} cursor-pointer list-none p-3 [&::-webkit-details-marker]:hidden`}>
-            <ChevronRight size={14} className="shrink-0 group-open:rotate-90" />
-            <bdi>{name}</bdi>
-            <span className={`${note} ml-auto text-right font-normal`}>
-              {status === 'error' ? 'Session stopped' : !active ? 'Finished'
-                : responding === name ? 'Responding' : activity}
-            </span>
-          </summary>
-          {!responses.length && <p className={`${note} px-3 pb-3`}>No responses yet.</p>}
-          <div role="region" aria-label={`${name} reasoning`} tabIndex={0}
-            className="h-64 max-h-[50dvh] overflow-y-auto overscroll-contain empty:hidden">
-            {responses.map(event => (
-              <article key={event.round} className="border-t border-[var(--c-border-subtle)] p-3">
-                <h4 className={label}>Round {event.round}</h4>
-                {event.proposal && <p dir="auto" className="mt-1">{event.proposal}</p>}
-                {![event.proposal, event.argument, event.challenge, event.revision].some(Boolean) && (
-                  <p dir="auto" className="mt-1 whitespace-pre-wrap">{event.content}</p>
-                )}
-                {[['Reason', event.argument], ['Trade-off', event.tradeoff], ['Challenge', event.challenge], ['Revision', event.revision]].map(([title, value]) => value && (
-                  <div className={`${note} mt-2`} key={title}><strong>{title}</strong><p dir="auto">{value}</p></div>
+        <h3 className={`${label} mb-2`}>Agents · {agents.length}</h3>
+        <div className="board-agents">
+          {agents.map(({ name, activity, responses }) => (
+            <details key={name} className={`${card} group`}>
+              <summary className={`${label} cursor-pointer list-none p-3 [&::-webkit-details-marker]:hidden`}>
+                <ChevronRight size={14} className="shrink-0 group-open:rotate-90" />
+                <bdi>{name}</bdi>
+                <span className={`${note} ml-auto text-right font-normal`}>
+                  {status === 'error' ? 'Session stopped' : !active ? 'Finished'
+                    : responding === name ? 'Responding' : activity}
+                </span>
+              </summary>
+              {!responses.length && <p className={`${note} px-3 pb-3`}>No responses yet.</p>}
+              <div role="region" aria-label={`${name} reasoning`} tabIndex={0}
+                className="h-64 max-h-[50dvh] overflow-y-auto overscroll-contain empty:hidden">
+                {responses.map(event => (
+                  <article key={event.round} className="border-t border-[var(--c-border-subtle)] p-3">
+                    <h4 className={label}>Round {event.round}</h4>
+                    {event.proposal && <p dir="auto" className="mt-1">{event.proposal}</p>}
+                    {![event.proposal, event.argument, event.challenge, event.revision].some(Boolean) && (
+                      <p dir="auto" className="mt-1 whitespace-pre-wrap">{event.content}</p>
+                    )}
+                    {[['Reason', event.argument], ['Trade-off', event.tradeoff], ['Challenge', event.challenge], ['Revision', event.revision]].map(([title, value]) => value && (
+                      <div className={`${note} mt-2`} key={title}><strong>{title}</strong><p dir="auto">{value}</p></div>
+                    ))}
+                  </article>
                 ))}
-              </article>
-            ))}
-          </div>
-        </details>
-      ))}
-      <Evidence events={events} />
-      {review && <div className={`${note} mb-4`}>
-        <strong>Round {review.round} review · {review.decision}</strong>
-        <p dir="auto">{review.reason}</p>
-      </div>}
-      {votes.slice().reverse().map(event => <VoteResult key={event.ts} event={event} />)}
-      {interventions.length > 0 && <details className="mb-3" open>
-        <summary className="cursor-pointer text-xs font-semibold mb-2">Interventions · {interventions.length}</summary>
-        {interventions.slice().reverse().map((event, i) => <Intervention key={i} event={event} />)}
-      </details>}
-      {[
-        { title: 'Settled choices', items: settled, Icon: CheckCircle2 },
-        { title: 'Open questions', items: questions, Icon: CircleHelp },
-      ].map(({ title, items, Icon }) => (
-        <section className={paddedCard} key={title}>
-          <h3 className={label}><Icon size={14} />{title}<span className={`${note} ml-auto`}>{items.length}</span></h3>
-          {items.map((item, i) => <p key={i} dir="auto" className="mt-2 pt-2 border-t border-[var(--c-border-subtle)]">{item}</p>)}
-          {!items.length && <p className={`${note} mt-1`}>None recorded</p>}
-        </section>
-      ))}
-
+              </div>
+            </details>
+          ))}
+        </div>
+        <Evidence events={events} />
+        {review && <div className={`${note} mb-4`}>
+          <strong>Round {review.round} review · {review.decision}</strong>
+          <p dir="auto">{review.reason}</p>
+        </div>}
+        {votes.slice().reverse().map(event => <VoteResult key={event.ts} event={event} />)}
+        {interventions.length > 0 && <details className="mb-3" open>
+          <summary className="cursor-pointer text-xs font-semibold mb-2">Interventions · {interventions.length}</summary>
+          {interventions.slice().reverse().map((event, i) => <Intervention key={i} event={event} />)}
+        </details>}
+        <div className="board-pair">
+          {[
+            { title: 'Settled choices', items: settled, Icon: CheckCircle2 },
+            { title: 'Open questions', items: questions, Icon: CircleHelp },
+          ].map(({ title, items, Icon }) => (
+            <section className={paddedCard} key={title}>
+              <h3 className={label}><Icon size={14} />{title}<span className={`${note} ml-auto`}>{items.length}</span></h3>
+              {items.map((item, i) => <p key={i} dir="auto" className="mt-2 pt-2 border-t border-[var(--c-border-subtle)]">{item}</p>)}
+              {!items.length && <p className={`${note} mt-1`}>None recorded</p>}
+            </section>
+          ))}
+        </div>
       </div>
     </div>
   )
