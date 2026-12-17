@@ -115,8 +115,11 @@ Persona: {persona}
 
 """
 
+_BOARD_FIELDS = ("proposal", "argument", "tradeoff", "challenge", "revision")
+
 _POSITION = """{{"needs_clarification": false, "response": "<full contribution>",
 "proposal": "<specific action or choice>", "argument": "<decisive supporting reason>",
+"tradeoff": "<main cost or limitation of your proposal, empty string if none identified>",
 "challenge": "<specific objection or empty string in round one>",
 "revision": "<what changed or why you held firm, empty string in round one>"}}"""
 
@@ -292,7 +295,7 @@ def agent_commit_node(state: DiscussionState) -> dict:
 
     model = agent_cfg.get("model", "gpt-5.4")
     content = draft["response"]
-    details = {k: draft.get(k, "") for k in ("proposal", "argument", "challenge", "revision")}
+    details = {k: draft.get(k, "") for k in _BOARD_FIELDS}
     details["proposal"] = details["proposal"] or content
     if current_round == 1:
         details.update(challenge="", revision="")
@@ -415,7 +418,7 @@ def _parse_decision(raw: str) -> dict:
         else:
             response = str(data.get("response") or "").strip()
             if response:
-                details = {k: data[k].strip() for k in ("proposal", "argument", "challenge", "revision")
+                details = {k: data[k].strip() for k in _BOARD_FIELDS
                            if isinstance(data.get(k), str)}
                 return {**details, "needs_clarification": False, "response": response,
                         "clarification_question": None, "clarification_why": None}

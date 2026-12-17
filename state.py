@@ -20,6 +20,7 @@ class AgentResponse(TypedDict):
     content: str
     proposal: str
     argument: str
+    tradeoff: str
     challenge: str
     revision: str
     round: int

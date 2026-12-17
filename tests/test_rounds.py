@@ -30,7 +30,7 @@ class RoundTests(unittest.TestCase):
         config = dict(provider='codex', topic='Book before Friday.', discussion_rounds=3,
                       agents=[dict(name=name, role='Planner', persona='Check capacity.', codex_model=name)
                               for name in ('Sam', 'Kim')])
-        reply = {'needs_clarification': False, 'response': 'Check both venues.'}
+        reply = {'needs_clarification': False, 'response': 'Check both venues.', 'tradeoff': 'Extra time.'}
         blocker = dict(question='Seats?', impact='May rule out Oak.', resolution='Check capacity.',
                        positions=[dict(agent='Sam', stance='Oak'), dict(agent='Kim', stance=None)])
         outputs = [
@@ -57,6 +57,7 @@ class RoundTests(unittest.TestCase):
             self.assertIn(phase, prompts[index])
         self.assertIn('2. Seats?', prompts[9])
         events = [call.args[0] for call in emit.call_args_list]
+        self.assertEqual(next(e for e in events if e['type'] == 'agent_response')['tradeoff'], 'Extra time.')
         self.assertEqual([(e['round'], e['agent']) for e in events if e['type'] == 'agent_response'],
                          [(r, name) for r in (1, 2, 3) for name in ('Sam', 'Kim')])
         first, second, third = [e for e in events if e['type'] == 'round_extraction']
