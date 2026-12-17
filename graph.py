@@ -12,7 +12,7 @@ Flow:
                                                    │
                                             (round done)
                                                    ▼
-                                          round_extractor
+                                          round_extractor → review
                                                    │
                                ┌───────────────────┤
                          (more rounds)        (done)
@@ -29,6 +29,7 @@ from nodes.facilitator import facilitator_node
 from nodes.agents import agent_decide_node, agent_clarify_node, agent_commit_node
 from nodes.extractor import round_extractor_node
 from nodes.synthesis import synthesis_node
+from nodes.review import review_node
 
 
 def _route_after_decide(state: DiscussionState) -> str:
@@ -45,8 +46,8 @@ def _route_after_commit(state: DiscussionState) -> str:
     return "round_extractor"
 
 
-def _route_after_extraction(state: DiscussionState) -> str:
-    if state["current_round"] >= state["discussion_rounds"]:
+def _route_after_review(state: DiscussionState) -> str:
+    if state["finish"]:
         return "synthesis"
     return "agent_decide"
 
@@ -59,6 +60,7 @@ def build_graph(checkpointer=None):
     g.add_node("agent_clarify", agent_clarify_node)
     g.add_node("agent_commit", agent_commit_node)
     g.add_node("round_extractor", round_extractor_node)
+    g.add_node("review", review_node)
     g.add_node("synthesis", synthesis_node)
 
     g.add_edge(START, "facilitator")
@@ -74,9 +76,10 @@ def build_graph(checkpointer=None):
         _route_after_commit,
         ["agent_decide", "round_extractor"],
     )
+    g.add_edge("round_extractor", "review")
     g.add_conditional_edges(
-        "round_extractor",
-        _route_after_extraction,
+        "review",
+        _route_after_review,
         {"agent_decide": "agent_decide", "synthesis": "synthesis"},
     )
     g.add_edge("synthesis", END)

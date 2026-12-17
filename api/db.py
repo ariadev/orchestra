@@ -42,6 +42,9 @@ async def save_session(
         except Exception:
             pass
 
+    if events and events[-1].get("type") == "session_end":
+        config = {**config, "completed_rounds": events[-1]["total_rounds"]}
+
     async with aiosqlite.connect(DB_PATH) as db:
         await db.execute(
             """
@@ -73,7 +76,7 @@ async def list_sessions() -> list[dict]:
             "created_at": d["created_at"],
             "language": cfg.get("language"),
             "agent_count": len(cfg.get("agents", [])),
-            "discussion_rounds": cfg.get("discussion_rounds", 0),
+            "discussion_rounds": cfg.get("completed_rounds", cfg.get("discussion_rounds", 0)),
             "output_type": cfg.get("output_type", "general"),
         })
     return result

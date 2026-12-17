@@ -13,6 +13,7 @@ import json
 from langchain_core.messages import SystemMessage, HumanMessage
 
 import events
+import interventions
 from models import discussion_context, has_shared_history, get_extractor_llm
 from state import AgentResponse, DiscussionState, RoundSummary
 
@@ -27,6 +28,9 @@ contested. Write in past tense. Be specific — name the agents and positions. D
 - decisions: Only conclusions the agents clearly converged on. If something is still contested, \
 it is NOT a decision. Do not duplicate items already in the decision log. Return an empty list \
 if nothing was settled.
+- consensus: true ONLY if every participant independently supports the same actionable answer,
+all key questions are covered, and there is no material disagreement, missing information or
+unaddressed organizer challenge. Partial agreement, silence or majority support is not consensus.
 - resolved_ids: Use only the integer IDs of current open items actually answered or made
 irrelevant this round. A restatement, conditional recommendation, or continued disagreement
 is NOT a resolution. Return [] if none. Unlisted items carry forward automatically.
@@ -41,6 +45,7 @@ Output schema:
 {
   "summary": "<3-4 sentence round digest>",
   "decisions": ["<new settled conclusion>", ...],
+  "consensus": false,
   "resolved_ids": [],
   "new_items": ["<new unresolved question>", ...]
 }
@@ -81,9 +86,11 @@ def round_extractor_node(state: DiscussionState) -> dict:
 
     round_responses = [r for r in state["responses"] if r["round"] == current_round]
 
+    version = len(interventions.inputs())
+    settled = interventions.decisions(state)
     decision_log_block = (
-        "\n".join(f"- {d}" for d in state["decision_log"])
-        if state["decision_log"]
+        "\n".join(f"- {d}" for d in settled)
+        if settled
         else "(none yet)"
     )
     open_items_block = (
@@ -91,7 +98,7 @@ def round_extractor_node(state: DiscussionState) -> dict:
         if state["open_items"]
         else "(none yet)"
     )
-    if has_shared_history(state):
+    if current_round > 1 and has_shared_history(state):
         speakers = ", ".join(r["agent_name"] for r in round_responses)
         responses_block = f"Use the completed contributions above from: {speakers}."
     else:
@@ -130,7 +137,11 @@ def round_extractor_node(state: DiscussionState) -> dict:
     retained = [item for i, item in enumerate(previous, 1) if i not in resolved]
     items_added = _novel(extracted["new_items"], previous)[:max(0, 6 - len(retained))]
     open_items = retained + items_added
-    decisions = _novel(extracted["decisions"], state["decision_log"])
+    decisions = _novel(extracted["decisions"], settled)
+    # Do not certify positions taken before a new binding constraint was supplied.
+    updates = interventions.inputs()
+    if any(kind == 'constraint' for kind, _ in updates[state["round_version"]:]):
+        settled, decisions = [], []
 
     summary: RoundSummary = {
         "round": current_round,
@@ -151,7 +162,10 @@ def round_extractor_node(state: DiscussionState) -> dict:
 
     return {
         "round_summaries": [summary],
-        "decision_log": decisions,
+        "decision_log": settled + decisions,
+        "log_version": version,
+        "consensus": (extracted.get("consensus") is True
+                      and all(r["argument"] for r in round_responses)),
         "open_items": open_items,
         "current_agent_index": 0,  # reset for next round
     }

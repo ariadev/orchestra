@@ -9,6 +9,7 @@ import json
 from langchain_core.messages import SystemMessage, HumanMessage
 
 import events
+import interventions
 from models import discussion_context, has_shared_history, get_synthesis_llm
 from state import DiscussionState, SynthesisOutput
 
@@ -29,6 +30,8 @@ Rules for all types:
 - "deliverable" is the primary output — the actual artifact, not a summary of a discussion.
 - Write "deliverable" in clean Markdown with proper headings, lists, and structure.
 - "key_decisions" lists only settled choices. Use [] when there was no agreement.
+- Apply the latest organizer constraints even if received after the last agent spoke.
+- Address organizer challenges. Explain any advisory vote, including dissent or abstentions.
 - Distinguish your recommendation from consensus. Mention material dissent and assumptions.
 - "open_questions" lists only genuinely unresolved issues that need follow-up (use [] if none).
 - "summary" stands alone as a brief description of the artifact and how it was shaped.
@@ -194,7 +197,7 @@ def synthesis_node(state: DiscussionState) -> dict:
                   if has_shared_history(state) else _build_transcript(state["responses"]))
 
     decision_log_block = (
-        "\n".join(f"- {d}" for d in state.get("decision_log", []))
+        "\n".join(f"- {d}" for d in interventions.decisions(state))
         or "(No decisions were explicitly settled.)"
     )
     open_items_block = (

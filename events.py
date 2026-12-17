@@ -111,9 +111,10 @@ def agent_thinking(agent_name: str, role: str) -> None:
     })
 
 
-def agent_response(agent_name: str, role: str, content: str, round_num: int, model: str = "", tokens: int = 0) -> None:
+def agent_response(agent_name: str, role: str, content: str, round_num: int, model: str = "", tokens: int = 0, **details: str) -> None:
     _emit({
         "type": "agent_response",
+        **details,
         "agent": agent_name,
         "role": role,
         "content": content,
@@ -239,3 +240,11 @@ def session_end(total_rounds: int) -> None:
 
 def error(message: str) -> None:
     _emit({"type": "error", "message": message, "ui": {"label": _UI["error"]}})
+
+
+def intervention(kind: str, text: str) -> None:
+    _emit({'type': 'intervention', 'kind': kind, 'text': text})
+
+
+def vote_result(round_num: int, ballots: list[dict]) -> None:
+    _emit({'type': 'vote_result', 'round': round_num, 'ballots': ballots})

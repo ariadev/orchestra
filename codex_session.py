@@ -21,13 +21,13 @@ class CodexSession:
         self.loop = asyncio.get_running_loop()
         self.workspace = TemporaryDirectory()
         self.proc: asyncio.subprocess.Process | None = None
-        self.threads: dict[str | None, str] = {}
+        self.threads: dict[tuple[str | None, str], str] = {}
         self.sequence = 0
         self.closed = False
 
-    def invoke(self, model: str | None, effort: str | None, prompt: str) -> AIMessage:
+    def invoke(self, model: str | None, effort: str | None, prompt: str, scope: str = "") -> AIMessage:
         # LangGraph nodes run in a worker thread. Keep subprocess I/O on the API loop.
-        return asyncio.run_coroutine_threadsafe(self._turn(model, effort, prompt), self.loop).result()
+        return asyncio.run_coroutine_threadsafe(self._turn(model, effort, prompt, scope), self.loop).result()
 
     async def _start(self):
         args = ['codex', 'app-server', '-c', 'forced_login_method="chatgpt"',
@@ -74,21 +74,22 @@ class CodexSession:
                     raise CodexError(f'Codex rejected {method}. Check CLI version and model access.')
                 return message['result']
 
-    async def _turn(self, model, effort, prompt):
+    async def _turn(self, model, effort, prompt, scope):
         if self.closed:
             raise CodexError('Discussion has ended.')
         try:
             async with asyncio.timeout(180):
                 if self.proc is None:
                     await self._start()
-                if model not in self.threads:
+                key = (model, scope)
+                if key not in self.threads:
                     response = await self._request('thread/start', {
                         'model': model, 'modelProvider': 'openai', 'ephemeral': True,
                         'sandbox': 'read-only', 'approvalPolicy': 'never', 'environments': [],
                         'baseInstructions': _INSTRUCTIONS,
                     })
-                    self.threads[model] = response['thread']['id']
-                thread = self.threads[model]
+                    self.threads[key] = response['thread']['id']
+                thread = self.threads[key]
                 response = await self._request('turn/start', {
                     'threadId': thread, 'effort': effort, 'input': [{'type': 'text', 'text': prompt}],
                 })

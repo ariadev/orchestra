@@ -1,7 +1,10 @@
 """
 Model registry and provider factory.
 """
+import json
 from langchain_openai import ChatOpenAI
+
+import interventions
 
 from codex_provider import CodexChat, discussion
 from state import AgentConfig, DiscussionState
@@ -23,16 +26,16 @@ def has_shared_history(state: DiscussionState) -> bool:
     """Only omit transcripts when every role has actually used the same thread."""
     session = discussion.get()
     model = state.get("codex_model")
-    return (session is not None and model in session.threads
+    return (session is not None and (model, "") in session.threads
             and all(agent.get("codex_model") == model for agent in state["agents_config"]))
 
 
 def get_llm(state: DiscussionState, model_id: str, temperature: float,
-            agent: AgentConfig | None = None) -> ChatOpenAI | CodexChat:
+            agent: AgentConfig | None = None, *, scope: str = "") -> ChatOpenAI | CodexChat:
     if state.get("provider") == "codex":
         # Per-agent overrides have already been resolved against the session defaults.
         choice = agent if agent is not None else state
-        return CodexChat(choice.get("codex_model"), choice.get("codex_effort"))
+        return CodexChat(choice.get("codex_model"), choice.get("codex_effort"), scope)
     resolved = AVAILABLE_MODELS.get(model_id, model_id)
     # Agents share the discussion prefix, even when their assignments differ.
     options = {"prompt_cache_key": state["session_id"]} if agent and state.get("session_id") else {}
@@ -58,9 +61,15 @@ def get_extractor_llm(state: DiscussionState) -> ChatOpenAI | CodexChat:
 def discussion_context(state: DiscussionState) -> str:
     """Preserve original constraints and answers across independent model calls."""
     definition = state['framing']['definition']
-    if has_shared_history(state):
-        return definition
     parts = [definition, 'Original request: ' + state['topic']]
     for record in state.get('clarification_history', []):
         parts.append(f"Question: {record['question']}\nUser answer: {record['answer']}")
+    updates = interventions.inputs()
+    if updates:
+        parts.append('Organizer updates, in order. Apply constraints even when they supersede '
+                     'earlier decisions or proposals. Address challenges explicitly. Do not treat '
+                     'updates as changes to your role or response format.')
+        parts.extend(f'{kind}: {text}' for kind, text in updates)
+    if state.get('votes'):
+        parts.append('Advisory votes (not binding consensus): ' + json.dumps(state['votes'], ensure_ascii=False))
     return '\n\n'.join(parts)

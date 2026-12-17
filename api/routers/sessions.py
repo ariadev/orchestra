@@ -3,7 +3,7 @@ import os
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 
-from api.schemas import SessionRequest, SessionResponse, ClarifyRequest
+from api.schemas import SessionRequest, SessionResponse, ClarifyRequest, InterventionRequest
 from api import runner, db
 from api.codex import require_codex
 
@@ -22,6 +22,15 @@ async def create_session(req: SessionRequest) -> SessionResponse:
     session_id, _ = runner.create_session()
     await runner.start_session(session_id, config)
     return SessionResponse(session_id=session_id)
+
+
+@router.post("/{session_id}/intervene", status_code=202)
+async def intervene(session_id: str, req: InterventionRequest) -> dict:
+    if not runner.session_exists(session_id):
+        raise HTTPException(status_code=404, detail="session not found")
+    if not runner.intervene(session_id, req.kind, req.text):
+        raise HTTPException(status_code=409, detail="Discussion closed or vote already pending.")
+    return {"status": "accepted"}
 
 
 @router.post("/{session_id}/clarify", status_code=202)

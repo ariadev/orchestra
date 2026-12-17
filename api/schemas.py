@@ -1,7 +1,8 @@
 from __future__ import annotations
 from state import Provider
 from api.codex import CodexOptions
-from pydantic import BaseModel, field_validator
+from typing import Literal
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 _VALID_MODELS = {"gpt-5.4", "gpt-5.4-mini", "gpt-5.4-nano"}
 _VALID_OUTPUT_TYPES = {
@@ -56,6 +57,8 @@ class SessionRequest(CodexOptions):
     def validate_agents(cls, v: list[AgentConfig]) -> list[AgentConfig]:
         if not v:
             raise ValueError("at least one agent is required")
+        if len({agent.name.casefold() for agent in v}) != len(v):
+            raise ValueError("agent names must be unique")
         if len(v) > 10:
             raise ValueError("maximum 10 agents allowed")
         return v
@@ -95,3 +98,15 @@ class ClarifyRequest(BaseModel):
         if not v:
             raise ValueError("answer must be non-empty")
         return v
+
+
+class InterventionRequest(BaseModel):
+    kind: Literal['constraint', 'challenge', 'vote']
+    text: str = Field(default='', max_length=1500)
+
+    @model_validator(mode='after')
+    def check_text(self):
+        self.text = self.text.strip()
+        if self.kind != 'vote' and not self.text:
+            raise ValueError('Provide a challenge or constraint.')
+        return self

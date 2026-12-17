@@ -18,6 +18,10 @@ class AgentResponse(TypedDict):
     agent_name: str
     role: str
     content: str
+    proposal: str
+    argument: str
+    challenge: str
+    revision: str
     round: int
 
 
@@ -80,12 +84,17 @@ class DiscussionState(CodexSelection):
     synthesis: Optional[SynthesisOutput]
     # Inter-round memory — replaces raw history forwarding
     round_summaries: Annotated[List[RoundSummary], operator.add]
-    decision_log: Annotated[List[str], operator.add]  # append-only settled conclusions
+    decision_log: List[str]
+    log_version: int
+    round_version: int
+    consensus: bool
+    finish: bool
+    votes: List[dict]
     open_items: List[str]                             # maintained: resolved items drop off
 
     # Per-agent-turn orchestration (replaces monolithic run_agents_node)
     current_agent_index: int          # which agent is currently speaking (0-indexed)
-    current_agent_draft: Optional[str]   # scratch: response text from agent_decide → agent_commit
+    current_agent_draft: Optional[dict]   # scratch: response text from agent_decide → agent_commit
     current_agent_tokens: int            # scratch: token count for the emitted agent_response
 
     # Clarification state (ephemeral per agent turn)

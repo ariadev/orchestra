@@ -35,7 +35,8 @@ def _run(args: list[str], timeout: int, **kwargs) -> subprocess.CompletedProcess
 
 
 class CodexChat:
-    def __init__(self, model: str | None = None, effort: str | None = None):
+    def __init__(self, model: str | None = None, effort: str | None = None, scope: str = ""):
+        self.scope = scope
         self.model = model
         self.effort = effort
         self.model_name = model or 'Codex default'
@@ -50,7 +51,7 @@ class CodexChat:
         ], ensure_ascii=False)
         session = discussion.get()
         if session is not None and schema is None:
-            return session.invoke(self.model, self.effort, prompt)
+            return session.invoke(self.model, self.effort, prompt, self.scope)
         args = ['exec', '--ephemeral', '--ignore-user-config', '--skip-git-repo-check',
                 '--sandbox', 'read-only', '--json',
                 '-c', 'forced_login_method="chatgpt"', '-c', 'web_search="disabled"',

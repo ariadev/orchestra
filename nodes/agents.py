@@ -30,6 +30,7 @@ from langchain_core.messages import SystemMessage, HumanMessage
 from langgraph.types import interrupt
 
 import events
+import interventions
 from models import discussion_context, has_shared_history, get_llm
 from state import (
     AgentConfig,
@@ -62,7 +63,12 @@ Participate in a structured deliberation. Speak only as the participant assigned
 Your contribution style:
 - Be specific and concrete. Avoid platitudes.
 - Ground every claim in your role's domain expertise.
-- Build on or respectfully challenge what others have said — don't just repeat.
+- First round: form a concrete proposal independently. Do not invent other participants' views.
+- Later rounds: name a peer's strongest specific argument, test its assumption with a
+  counterexample or tradeoff, and defend or revise your own position. State what changed
+  and why. If alone, stress-test your own proposal. Do not manufacture disagreement.
+- Include the proposal, rationale and any critique in the response itself. Also supply
+  short board fields in the requested language, one sentence each.
 - {style_instruction}
 - {language_instruction}
 
@@ -86,7 +92,7 @@ _CONTEXT_TMPL = """\
 ## Prior rounds
 {prior_rounds_block}
 
-## Settled conclusions — do not revisit these
+## Settled conclusions unless superseded by organizer updates
 {decision_log_block}
 
 ## Active agenda — what this round must address
@@ -107,6 +113,11 @@ Persona: {persona}
 
 """
 
+_POSITION = """{{"needs_clarification": false, "response": "<full contribution>",
+"proposal": "<specific action or choice>", "argument": "<decisive supporting reason>",
+"challenge": "<specific objection or empty string in round one>",
+"revision": "<what changed or why you held firm, empty string in round one>"}}"""
+
 _HUMAN_DECIDE_TMPL = _CONTEXT_TMPL + """\
 ## Your turn
 Determine whether there is critical ambiguity that would materially alter your analysis.
@@ -115,7 +126,7 @@ If so, you may request exactly one clarification. Otherwise, contribute your res
 Respond ONLY with valid JSON — no markdown fences:
 
 To contribute your response:
-{{"needs_clarification": false, "response": "<your response in the requested style>"}}
+""" + _POSITION + """
 
 To request clarification (use sparingly — only when the answer would meaningfully shift your position):
 {{"needs_clarification": true, "clarification_question": "<one specific, high-signal question>", \
@@ -137,8 +148,7 @@ You asked for clarification and received the answer above. Now provide your comp
 deliberation response. Prioritize the most consequential active item. Build on or \
 challenge what others have said. Do not request further clarification — complete your \
 contribution using what you now know. Respond ONLY with valid JSON:
-{{"needs_clarification": false, "response": "<your complete response>"}}
-"""
+""" + _POSITION
 
 _PHASE_LABELS = {
     "explore":  "Explore",
@@ -148,12 +158,12 @@ _PHASE_LABELS = {
 
 _PHASE_GUIDANCE = {
     "explore": (
-        "This is an early round. Prioritize breadth over depth. Surface your full perspective "
+        "Make an independent recommendation with your strongest reason. Address the tradeoffs "
         "on the key questions. Raise important tensions and probe initial assumptions. "
-        "Do not force conclusions — the goal is to open the space of ideas."
+        "Do not assume consensus."
     ),
     "deepen": (
-        "More rounds follow. Focus on depth over breadth. Challenge weak reasoning, test "
+        "Focus on depth over breadth. Challenge weak reasoning, test "
         "assumptions, and narrow the space of disagreement on the active agenda items. "
         "Be specific about where and why you agree or disagree."
     ),
@@ -177,8 +187,7 @@ def agent_decide_node(state: DiscussionState) -> dict:
     """
     agent_idx = state["current_agent_index"]
     agent_cfg = state["agents_config"][agent_idx]
-    total_rounds = state["discussion_rounds"]
-
+    version = len(interventions.inputs())
     # Increment round on the first agent of each round
     is_first_agent = agent_idx == 0
     if is_first_agent:
@@ -189,67 +198,11 @@ def agent_decide_node(state: DiscussionState) -> dict:
 
     events.agent_thinking(agent_cfg["name"], agent_cfg["role"])
 
-    phase = _round_phase(current_round, total_rounds)
-
-    # Build context blocks
-    framing = state["framing"]
-    definition = discussion_context(state)
-    questions_block = "\n".join(f"{i+1}. {q}" for i, q in enumerate(framing["questions"]))
-    decision_log_block = (
-        "\n".join(f"- {d}" for d in state["decision_log"])
-        if state["decision_log"]
-        else "(No decisions settled yet.)"
-    )
-    open_items_block = (
-        "\n".join(f"{i+1}. {item}" for i, item in enumerate(state["open_items"]))
-        if state["open_items"]
-        else "(No active items. Address the key questions without inventing new issues.)"
-    )
-
-    # current_round_block: responses committed so far this round
-    current_round_block, agent_positions_block, prior_rounds_block = _history_blocks(
-        state, current_round, agent_cfg["name"]
-    )
-
-    style = state.get("response_style", "normal")
-    language = state.get("language", "english")
-    system_msg = SystemMessage(
-        content=_SYSTEM_TMPL.format(
-            style_instruction=_STYLE_INSTRUCTIONS.get(style, _STYLE_INSTRUCTIONS["normal"]),
-            language_instruction=_LANGUAGE_INSTRUCTIONS.get(language, _LANGUAGE_INSTRUCTIONS["english"]),
-        )
-    )
-    human_msg = HumanMessage(
-        content=_HUMAN_DECIDE_TMPL.format(
-            definition=definition,
-            name=agent_cfg["name"],
-            role=agent_cfg["role"],
-            persona=agent_cfg["persona"],
-            questions=questions_block,
-            decision_log_block=decision_log_block,
-            open_items_block=open_items_block,
-            prior_rounds_block=prior_rounds_block,
-            current_round_block=current_round_block,
-            agent_positions_block=agent_positions_block,
-            current_round=current_round,
-            total_rounds=total_rounds,
-            phase_label=_PHASE_LABELS[phase],
-            round_guidance=_PHASE_GUIDANCE[phase],
-        )
-    )
-
-    model = agent_cfg.get("model", "gpt-5.4")
-    llm = get_llm(state, model, temperature=0.8, agent=agent_cfg)
-    result = llm.invoke([system_msg, human_msg])
-    raw = result.content
-    tokens = events.record_usage(result)
-
-    decision = _parse_decision(raw)
-
-
+    decision, tokens = _take_turn(agent_cfg, state, current_round)
     update: dict = {}
     if is_first_agent:
         update["current_round"] = current_round
+        update["round_version"] = version
 
     if decision["needs_clarification"]:
         clarification: ClarificationRequest = {
@@ -267,7 +220,7 @@ def agent_decide_node(state: DiscussionState) -> dict:
     else:
         update.update({
             "pending_clarification": None,
-            "current_agent_draft": decision["response"],
+            "current_agent_draft": decision,
             "current_agent_tokens": tokens,
         })
 
@@ -327,20 +280,28 @@ def agent_commit_node(state: DiscussionState) -> dict:
     clarification_answer = state.get("clarification_answer")
 
     if clarification_answer:
-        content, tokens = _finalize_with_clarification(agent_cfg, state, clarification_answer)
+        draft, tokens = _take_turn(agent_cfg, state, current_round, clarification_answer)
+        if draft["needs_clarification"]:
+            raise ValueError("Agent requested another clarification instead of completing its turn.")
         tokens += state.get("current_agent_tokens", 0)
     else:
-        content = state["current_agent_draft"] or ""
+        draft = state["current_agent_draft"]
         tokens = state.get("current_agent_tokens", 0)
 
     model = agent_cfg.get("model", "gpt-5.4")
+    content = draft["response"]
+    details = {k: draft.get(k, "") for k in ("proposal", "argument", "challenge", "revision")}
+    details["proposal"] = details["proposal"] or content
+    if current_round == 1:
+        details.update(challenge="", revision="")
     resp: AgentResponse = {
+        **details,
         "agent_name": agent_cfg["name"],
         "role": agent_cfg["role"],
         "content": content,
         "round": current_round,
     }
-    events.agent_response(agent_cfg["name"], agent_cfg["role"], content, current_round, model, tokens)
+    events.agent_response(agent_cfg["name"], agent_cfg["role"], content, current_round, model, tokens, **details)
 
     return {
         "responses": [resp],
@@ -351,47 +312,27 @@ def agent_commit_node(state: DiscussionState) -> dict:
     }
 
 
-# ── Finalization helper ────────────────────────────────────────────────────────
-
-def _finalize_with_clarification(
-    agent_cfg: AgentConfig,
-    state: DiscussionState,
-    user_answer: str,
-) -> tuple[str, int]:
-    """Second LLM call: completes the agent's response after clarification."""
+def _take_turn(agent_cfg: AgentConfig, state: DiscussionState, current_round: int,
+               answer: str | None = None) -> tuple[dict, int]:
     total_rounds = state["discussion_rounds"]
-    current_round = state["current_round"]
     phase = _round_phase(current_round, total_rounds)
+
+    settled = interventions.decisions(state)
     framing = state["framing"]
-
-    # Find the clarification record for this agent in this round
-    # (most recent pending_clarification was cleared, so read from clarification_history)
-    pending = state.get("pending_clarification")  # already cleared, fallback to history
-    if pending is None:
-        # Read from clarification_history (last record for this agent)
-        history = state.get("clarification_history") or []
-        matching = [
-            r for r in history
-            if r["agent_name"] == agent_cfg["name"] and r["round"] == current_round
-        ]
-        record = matching[-1] if matching else None
-        clarification_question = record["question"] if record else "(question unavailable)"
-        clarification_why = record["why_it_matters"] if record else ""
-    else:
-        clarification_question = pending["question"]
-        clarification_why = pending["why_it_matters"]
-
+    definition = discussion_context(state)
     questions_block = "\n".join(f"{i+1}. {q}" for i, q in enumerate(framing["questions"]))
     decision_log_block = (
-        "\n".join(f"- {d}" for d in state["decision_log"])
-        if state["decision_log"]
+        "\n".join(f"- {d}" for d in settled)
+        if settled
         else "(No decisions settled yet.)"
     )
     open_items_block = (
         "\n".join(f"{i+1}. {item}" for i, item in enumerate(state["open_items"]))
         if state["open_items"]
-        else "(No active items yet.)"
+        else "(No active items. Address the key questions without inventing new issues.)"
     )
+
+    # current_round_block: responses committed so far this round
     current_round_block, agent_positions_block, prior_rounds_block = _history_blocks(
         state, current_round, agent_cfg["name"]
     )
@@ -404,9 +345,17 @@ def _finalize_with_clarification(
             language_instruction=_LANGUAGE_INSTRUCTIONS.get(language, _LANGUAGE_INSTRUCTIONS["english"]),
         )
     )
+    template = _HUMAN_DECIDE_TMPL
+    extra = {}
+    if answer is not None:
+        record = state["clarification_history"][-1]
+        template = _HUMAN_FINALIZE_TMPL
+        extra = dict(clarification_question=record["question"],
+                     clarification_why=record["why_it_matters"], user_answer=answer)
     human_msg = HumanMessage(
-        content=_HUMAN_FINALIZE_TMPL.format(
-            definition=discussion_context(state),
+        content=template.format(
+            **extra,
+            definition=definition,
             name=agent_cfg["name"],
             role=agent_cfg["role"],
             persona=agent_cfg["persona"],
@@ -420,20 +369,18 @@ def _finalize_with_clarification(
             total_rounds=total_rounds,
             phase_label=_PHASE_LABELS[phase],
             round_guidance=_PHASE_GUIDANCE[phase],
-            clarification_question=clarification_question,
-            clarification_why=clarification_why,
-            user_answer=user_answer,
         )
     )
 
     model = agent_cfg.get("model", "gpt-5.4")
-    llm = get_llm(state, model, temperature=0.8, agent=agent_cfg)
+    # Prompt redaction alone is insufficient for stateful providers.
+    scope = f"opening:{state['current_agent_index']}" if current_round == 1 else ""
+    llm = get_llm(state, model, temperature=0.8, agent=agent_cfg, scope=scope)
     result = llm.invoke([system_msg, human_msg])
+    raw = result.content
     tokens = events.record_usage(result)
-    decision = _parse_decision(result.content)
-    if decision["needs_clarification"]:
-        raise ValueError("Agent requested another clarification instead of completing its turn.")
-    return decision["response"], tokens
+
+    return _parse_decision(raw), tokens
 
 
 # ── Parsing ────────────────────────────────────────────────────────────────────
@@ -462,7 +409,9 @@ def _parse_decision(raw: str) -> dict:
         else:
             response = str(data.get("response") or "").strip()
             if response:
-                return {"needs_clarification": False, "response": response,
+                details = {k: data[k].strip() for k in ("proposal", "argument", "challenge", "revision")
+                           if isinstance(data.get(k), str)}
+                return {**details, "needs_clarification": False, "response": response,
                         "clarification_question": None, "clarification_why": None}
     except (json.JSONDecodeError, ValueError, AttributeError):
         pass
@@ -487,6 +436,8 @@ def _round_phase(current: int, total: int) -> str:
 
 
 def _history_blocks(state: DiscussionState, current_round: int, name: str) -> tuple[str, str, str]:
+    if current_round == 1:
+        return ("Independent opening. No peer positions are visible.", "None.", "None.")
     responses = [r for r in state["responses"] if r["round"] == current_round]
     if has_shared_history(state):
         speakers = ", ".join(r["agent_name"] for r in responses)
@@ -496,7 +447,8 @@ def _history_blocks(state: DiscussionState, current_round: int, name: str) -> tu
             "See earlier round summaries in this conversation, if any.",
         )
     return (_build_current_round(responses), _build_agent_positions(state["responses"], name),
-            _build_prior_rounds(state["round_summaries"]))
+            _build_prior_rounds(state["round_summaries"]) + "\nLast round arguments:\n" +
+            _build_current_round([r for r in state["responses"] if r["round"] == current_round - 1]))
 
 
 def _build_prior_rounds(summaries: list[RoundSummary]) -> str:

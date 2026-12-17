@@ -107,7 +107,8 @@ class CodexTests(unittest.TestCase):
     def test_inheritance_and_pair_validation(self, start, create, catalog):
         member = SESSION['agents'][0]
         body = {**SESSION, 'provider': 'codex', 'codex_effort': 'high', 'agents': [
-            member, {**member, 'codex_model': 'fast'}, {**member, 'codex_effort': 'medium'},
+            member, {**member, 'name': 'Kim', 'codex_model': 'fast'},
+            {**member, 'name': 'Lee', 'codex_effort': 'medium'},
         ]}
         result = self.client.post('/sessions', json=body)
         self.assertEqual(result.status_code, 202)

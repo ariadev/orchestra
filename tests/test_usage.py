@@ -18,13 +18,14 @@ class UsageTests(unittest.IsolatedAsyncioTestCase):
     async def test_mixed_models_retain_explicit_transcript(self):
         session = CodexSession()
         self.addAsyncCleanup(session.close)
-        session.threads = {'a': 'first', 'b': 'second'}
+        session.threads = {('a', ''): 'first', ('b', ''): 'second'}
         state = dict(codex_model='a', agents_config=[{'codex_model': 'a'}, {'codex_model': 'b'}],
                      round_summaries=[], responses=[dict(round=1, agent_name='Sam', role='Planner',
                                                         content='Bring a picnic blanket.')])
         token = discussion.set(session)
         try:
-            self.assertIn('Bring a picnic blanket.', _history_blocks(state, 1, 'Kim')[0])
+            self.assertNotIn('Bring a picnic blanket.', str(_history_blocks(state, 1, 'Kim')))
+            self.assertIn('Bring a picnic blanket.', _history_blocks(state, 2, 'Kim')[2])
         finally:
             discussion.reset(token)
 
@@ -118,14 +119,16 @@ class UsageTests(unittest.IsolatedAsyncioTestCase):
         run.assert_awaited_once()
         proc.stdin.close.assert_called_once()
         self.assertFalse(os.path.exists(run.call_args.kwargs['cwd']))
-        self.assertEqual(len(threads), 1)
-        self.assertTrue(threads[0]['ephemeral'])
-        self.assertEqual(threads[0]['environments'], [])
-        self.assertEqual({turn['threadId'] for turn in turns}, {'thread-1'})
+        self.assertEqual(len(threads), 3)
+        self.assertTrue(all(t['ephemeral'] and not t['environments'] for t in threads))
+        self.assertEqual([turn['threadId'] for turn in turns],
+                         ['thread-1', 'thread-2', 'thread-2', 'thread-3', 'thread-1', 'thread-1'])
         prompts = [turn['input'][0]['text'] for turn in turns]
-        for prompt in prompts[3:]:
-            self.assertNotIn('Meet by the lake.', prompt)
-        self.assertEqual(prompts[1].split('## This round')[0], prompts[3].split('## This round')[0])
+        self.assertNotIn('Meet by the lake.', prompts[3])
+        self.assertIn('Lake Park', prompts[3])
+        self.assertIn('Meet by the lake.', prompts[4])
+        self.assertIn('Bring food.', prompts[4])
+        self.assertNotIn('Meet by the lake.', prompts[5])
         for prompt in prompts[1:4]:
             self.assertIn('1–2 short', prompt)
             self.assertNotIn('3–5', prompt)

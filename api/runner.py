@@ -12,6 +12,7 @@ from langgraph.types import Command
 
 import events as ev_module
 from graph import build_graph
+from interventions import Controls, controls
 from codex_provider import CodexChat, discussion
 from codex_session import CodexSession
 from state import ClarificationRequest, DiscussionState
@@ -51,6 +52,7 @@ def create_session() -> tuple[str, asyncio.Queue]:
     queue: asyncio.Queue = asyncio.Queue()
     _sessions[session_id] = {
         "queue": queue,
+        "controls": Controls(),
         "config": None,
         "created_at": datetime.utcnow().isoformat(),
         "interrupted": False,
@@ -81,6 +83,7 @@ async def start_session(session_id: str, config: dict) -> None:
 
 def _session_context(session: dict, loop: asyncio.AbstractEventLoop) -> contextvars.Context:
     ctx = contextvars.copy_context()
+    ctx.run(controls.set, session["controls"])
     ctx.run(ev_module._queue_ctx.set, (session["queue"], loop))
     ctx.run(ev_module.usage_ctx.set, session.setdefault("usage", {}))
     if codex := session.get("codex"):
@@ -111,6 +114,12 @@ async def _run_session(
     await _finalize_session(session_id)
 
 
+def intervene(session_id: str, kind: str, text: str) -> bool:
+    session = _sessions[session_id]
+    ctx = _session_context(session, asyncio.get_running_loop())
+    return ctx.run(session["controls"].submit, kind, text)
+
+
 async def resume_session(session_id: str, answer: str) -> None:
     """Resume a graph paused at a clarification interrupt with the user's answer."""
     session = _sessions.get(session_id)
@@ -127,6 +136,8 @@ async def _finalize_session(session_id: str) -> None:
     session = _sessions.get(session_id)
     if session is None:
         return
+    with session["controls"].lock:
+        session["controls"].closed = True
     if codex := session.pop("codex", None):
         await codex.close()
     await session["queue"].put(None)
@@ -167,6 +178,9 @@ def _execute_graph(config: dict, session_id: str) -> ClarificationRequest | None
         "synthesis": None,
         "round_summaries": [],
         "decision_log": [],
+        "log_version": 0,
+        "round_version": 0,
+        "votes": [],
         "open_items": [],
         # Per-agent turn orchestration
         "current_agent_index": 0,
