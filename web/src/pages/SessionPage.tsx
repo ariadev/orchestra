@@ -2,7 +2,7 @@ import { DecisionBoard, Intervention, VoteResult } from './DecisionBoard'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { streamSession, submitClarification } from '../lib/api'
+import { retrySynthesis, streamSession, submitClarification } from '../lib/api'
 import { SettingsMenu } from '../lib/settings'
 import { ArrowLeft, Check, Copy, Download, Eye, EyeOff, Send, X } from 'lucide-react'
 import html2pdf from 'html2pdf.js'
@@ -53,6 +53,27 @@ export default function SessionPage(props: Props) {
   const [status, setStatus] = useState<SessionStatus>(
     props.mode === 'replay' ? props.session.status : 'connecting',
   )
+  const [retryError, setRetryError] = useState('')
+  const beforeError = events[events.length - 2]
+  const last = events[events.length - 1]
+  const canRetry = status === 'error' && last?.type === 'error' && /codex/i.test(last.message) && (
+    (beforeError?.type === 'review' && beforeError.decision === 'synthesize') ||
+    (beforeError?.type === 'round_extraction' && beforeError.round ===
+      (props.mode === 'live' ? props.config : props.session.config).discussion_rounds))
+
+  async function retry() {
+    setRetryError('')
+    setStatus('synthesizing')
+    try {
+      const completion = await retrySynthesis(props.mode === 'live' ? props.sessionId : props.session.id)
+      setEvents(prev => [...prev.slice(0, -1), ...completion])
+      setStatus('done')
+    } catch (err) {
+      setRetryError(err instanceof Error ? err.message : 'Retry failed.')
+      setStatus('error')
+    }
+  }
+
   const [agentsCollapsed, setAgentsCollapsed] = useState(false)
   const [topicDialogOpen, setTopicDialogOpen] = useState(false)
   const [showBoard, setShowBoard] = useState(false)
@@ -218,8 +239,16 @@ export default function SessionPage(props: Props) {
                 <FramingSkeleton />
               )}
 
+              {canRetry && (
+                <div className="text-xs my-4">
+                  <button className="border border-[var(--c-border)] rounded px-3 py-2" onClick={retry}>
+                    Retry synthesis only
+                  </button>
+                  <p className="mt-2">Uses one Codex call. Your completed rounds will not run again.</p>
+                  {retryError && <p role="alert" className="text-[var(--c-error)]">{retryError}</p>}
+                </div>
+              )}
               {status === 'synthesizing' &&
-                props.mode === 'live' &&
                 !events.some(e => e.type === 'synthesis') && (
                 <SynthesisSkeleton />
               )}

@@ -101,6 +101,11 @@ to API billing. Credentials stay with the CLI, which must be on the server’s `
 Keep this unauthenticated service private: anyone with API access can spend the server account’s credits.
 For a separate frontend origin, set `ORCHESTRA_WEB_ORIGINS` to a comma-separated list of trusted origins.
 
+**Recovering a report:** Codex discussion turns allow up to 30 minutes, with a five-minute
+inactivity timeout. If a Codex error occurs during final synthesis, open the failed session
+from history and choose **Retry synthesis only**. This uses one new call with the original
+model and saved transcript, not another debate. A failed retry leaves the prior recording intact.
+
 **Session usage:** Live and replay views show cumulative model calls and tokens for framing,
 agent turns (including clarifications), round extraction, votes and synthesis. Setup suggestions and
 automatic session naming are separate. Cached tokens are part of input, not additional tokens.

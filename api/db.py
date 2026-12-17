@@ -145,3 +145,19 @@ async def _generate_name(topic: str) -> str:
 def _fallback_name(topic: str) -> str:
     words = topic.strip().split()
     return " ".join(words[:5]) if words else "Untitled session"
+
+
+async def complete_synthesis(saved: dict, completion: list[dict]) -> bool:
+    """Replace just a terminal error, never resurrect a deleted or completed session."""
+    if ([e['type'] for e in completion] != ['synthesis', 'session_end']
+            or not completion[0]['deliverable'].strip() or saved['events'][-1]['type'] != 'error'):
+        raise ValueError('Incomplete synthesis')
+    config = {**saved['config'], 'completed_rounds': completion[-1]['total_rounds']}
+    updated = saved['events'][:-1] + completion
+    async with aiosqlite.connect(DB_PATH) as db:
+        cursor = await db.execute(
+            "UPDATE sessions SET events=?, config=?, status='done' WHERE id=? AND status='error' AND events=?",
+            (json.dumps(updated), json.dumps(config), saved['id'], json.dumps(saved['events'])),
+        )
+        await db.commit()
+        return cursor.rowcount == 1

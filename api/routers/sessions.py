@@ -4,7 +4,8 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 
 from api.schemas import SessionRequest, SessionResponse, ClarifyRequest, InterventionRequest
-from api import runner, db
+from api import runner, db, recovery
+from codex_provider import CodexError
 from api.codex import require_codex
 
 router = APIRouter(prefix="/sessions", tags=["sessions"])
@@ -78,3 +79,13 @@ async def get_session_events(session_id: str) -> StreamingResponse:
             "X-Accel-Buffering": "no",
         },
     )
+
+
+@router.post('/{session_id}/retry-synthesis')
+async def retry_synthesis(session_id: str) -> list[dict]:
+    try:
+        return await recovery.retry_synthesis(session_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except CodexError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc

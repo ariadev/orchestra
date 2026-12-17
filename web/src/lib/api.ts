@@ -95,3 +95,12 @@ export function streamSession(
 
   return () => es.close()
 }
+
+export async function retrySynthesis(sessionId: string): Promise<SessionEvent[]> {
+  const res = await fetch(`${API_BASE}/sessions/${sessionId}/retry-synthesis`, { method: 'POST' })
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}))
+    throw new Error(body.detail || 'Could not retry synthesis. The discussion is still saved.')
+  }
+  return res.json()
+}
