@@ -136,7 +136,8 @@ _HUMAN_FINALIZE_TMPL = _CONTEXT_TMPL + """\
 You asked for clarification and received the answer above. Now provide your complete \
 deliberation response. Prioritize the most consequential active item. Build on or \
 challenge what others have said. Do not request further clarification — complete your \
-contribution using what you now know.
+contribution using what you now know. Respond ONLY with valid JSON:
+{{"needs_clarification": false, "response": "<your complete response>"}}
 """
 
 _PHASE_LABELS = {
@@ -257,13 +258,6 @@ def agent_decide_node(state: DiscussionState) -> dict:
             "why_it_matters": decision["clarification_why"],
             "round": current_round,
         }
-        events.clarification_request(
-            agent_cfg["name"],
-            agent_cfg["role"],
-            decision["clarification_question"],
-            decision["clarification_why"],
-            current_round,
-        )
         update.update({
             "pending_clarification": clarification,
             "current_agent_draft": None,
@@ -434,9 +428,11 @@ def _finalize_with_clarification(
     model = agent_cfg.get("model", "gpt-5.4")
     llm = get_llm(state, model, temperature=0.8, agent=agent_cfg)
     result = llm.invoke([system_msg, human_msg])
-    content = result.content
     tokens = events.record_usage(result)
-    return content, tokens
+    decision = _parse_decision(result.content)
+    if decision["needs_clarification"]:
+        raise ValueError("Agent requested another clarification instead of completing its turn.")
+    return decision["response"], tokens
 
 
 # ── Parsing ────────────────────────────────────────────────────────────────────
@@ -449,10 +445,10 @@ def _parse_decision(raw: str) -> dict:
             text = text.split("\n", 1)[1] if "\n" in text else text[3:]
             text = text.rsplit("```", 1)[0].strip()
         data = json.loads(text)
-        if not isinstance(data.get("needs_clarification"), bool):
+        if not isinstance(data.get("needs_clarification", False), bool):
             raise ValueError("missing needs_clarification")
 
-        if data["needs_clarification"]:
+        if data.get("needs_clarification"):
             q = str(data.get("clarification_question") or "").strip()
             why = str(data.get("clarification_why") or "").strip()
             if q:

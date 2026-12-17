@@ -86,7 +86,7 @@ Each file exports a single node function with the signature `(state: DiscussionS
 | `agents.py` | `agent_decide_node` | Prompts agent to respond or request clarification |
 | `agents.py` | `agent_clarify_node` | Calls `interrupt()`, pauses graph, receives answer |
 | `agents.py` | `agent_commit_node` | Finalises response (optionally integrating clarification); increments `current_agent_index` |
-| `extractor.py` | `round_extractor_node` | Compacts round transcript → `round_summaries`, `decision_log`, `open_items`; increments `current_round` |
+| `extractor.py` | `round_extractor_node` | Compacts round transcript → `round_summaries`, `decision_log`, `open_items`; resets the agent index |
 | `synthesis.py` | `synthesis_node` | Reads full transcript and produces the final artifact |
 
 ### Clarification interrupt
@@ -127,9 +127,9 @@ api/
 
 1. `create_session()` — allocates a UUID and an `asyncio.Queue`.
 2. `start_session()` — spawns `_run_session()` as an `asyncio.Task`.
-3. `_run_session()` — copies the context var, runs `_execute_graph()` in the thread pool. If `__interrupt__` appears in the result, sets `interrupted = True` and returns (SSE stream stays open).
+3. `_run_session()` — copies the context var, runs `_execute_graph()` in the thread pool. If `__interrupt__` appears in the result, sets `interrupted = True`, publishes the clarification request and returns (SSE stream stays open).
 4. `stream_session()` — async generator that reads from the queue and yields SSE frames. When the queue sentinel (`None`) arrives, it saves the session to DB and cleans up in-memory state.
-5. `resume_session()` — called by the clarification endpoint. Clears `interrupted`, spawns `_resume_session()`, which runs `_resume_graph()` via the same thread pool.
+5. `resume_session()` — called by the clarification endpoint. Clears `interrupted`, spawns `_run_session()`, which runs `_resume_graph()` via the same thread pool.
 
 The singleton `InMemorySaver` checkpointer is shared across all sessions, keyed by `session_id` as `thread_id`. Sessions are ephemeral in memory — a restart loses active sessions.
 

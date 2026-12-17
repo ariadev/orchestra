@@ -14,7 +14,7 @@ import events as ev_module
 from graph import build_graph
 from codex_provider import CodexChat, discussion
 from codex_session import CodexSession
-from state import DiscussionState
+from state import ClarificationRequest, DiscussionState
 from api import db
 
 _executor = ThreadPoolExecutor(max_workers=10)
@@ -76,7 +76,7 @@ async def start_session(session_id: str, config: dict) -> None:
         session["codex"] = CodexSession()
 
     loop = asyncio.get_running_loop()
-    asyncio.create_task(_run_session(session_id, config, loop))
+    asyncio.create_task(_run_session(session_id, loop, _execute_graph, config, session_id))
 
 
 def _session_context(session: dict, loop: asyncio.AbstractEventLoop) -> contextvars.Context:
@@ -90,29 +90,25 @@ def _session_context(session: dict, loop: asyncio.AbstractEventLoop) -> contextv
 
 async def _run_session(
     session_id: str,
-    config: dict,
     loop: asyncio.AbstractEventLoop,
+    operation,
+    *args,
 ) -> None:
-    """Execute the graph from the beginning. Handles interrupt (pause) vs. completion."""
+    """Publish the question only after the graph has saved its interrupt checkpoint."""
     session = _sessions.get(session_id)
     if session is None:
         return
     ctx = _session_context(session, loop)
-
-    completed = False
     try:
-        completed = await loop.run_in_executor(
-            _executor, ctx.run, _execute_graph, config, session_id
-        )
+        pending = await loop.run_in_executor(_executor, ctx.run, operation, *args)
+        if pending is not None:
+            session["interrupted"] = True
+            ctx.run(ev_module.clarification_request, pending["agent_name"], pending["agent_role"],
+                    pending["question"], pending["why_it_matters"], pending["round"])
+            return
     except Exception as exc:  # noqa: BLE001
         ctx.run(ev_module.error, str(exc))
-        completed = True
-
-    if completed:
-        await _finalize_session(session_id)
-    else:
-        # Graph paused at interrupt — stream stays open, waiting for clarification answer.
-        session["interrupted"] = True
+    await _finalize_session(session_id)
 
 
 async def resume_session(session_id: str, answer: str) -> None:
@@ -123,34 +119,7 @@ async def resume_session(session_id: str, answer: str) -> None:
 
     session["interrupted"] = False
     loop = asyncio.get_running_loop()
-    asyncio.create_task(_resume_session(session_id, answer, loop))
-
-
-async def _resume_session(
-    session_id: str,
-    answer: str,
-    loop: asyncio.AbstractEventLoop,
-) -> None:
-    """Run Command(resume=answer) against the checkpointed graph state."""
-    session = _sessions.get(session_id)
-    if session is None:
-        return
-    ctx = _session_context(session, loop)
-
-    completed = False
-    try:
-        completed = await loop.run_in_executor(
-            _executor, ctx.run, _resume_graph, session_id, answer
-        )
-    except Exception as exc:  # noqa: BLE001
-        ctx.run(ev_module.error, str(exc))
-        completed = True
-
-    if completed:
-        await _finalize_session(session_id)
-    else:
-        # Another clarification was requested (rare but possible if graph loops).
-        session["interrupted"] = True
+    asyncio.create_task(_run_session(session_id, loop, _resume_graph, session_id, answer))
 
 
 async def _finalize_session(session_id: str) -> None:
@@ -163,11 +132,7 @@ async def _finalize_session(session_id: str) -> None:
     await session["queue"].put(None)
 
 
-def _execute_graph(config: dict, session_id: str) -> bool:
-    """
-    Run the graph from scratch with the supplied config.
-    Returns True if the graph completed, False if it paused at an interrupt.
-    """
+def _execute_graph(config: dict, session_id: str) -> ClarificationRequest | None:
     topic: str = config["topic"].strip()
     agents_config: list = [dict(a) for a in config["agents"]]
     discussion_rounds: int = min(int(config.get("discussion_rounds", 3)), 5)
@@ -215,18 +180,14 @@ def _execute_graph(config: dict, session_id: str) -> bool:
     graph = _get_graph()
     graph_config = {"configurable": {"thread_id": session_id}}
     result = graph.invoke(initial_state, graph_config)
-    return "__interrupt__" not in result
+    return result["pending_clarification"] if result.get("__interrupt__") else None
 
 
-def _resume_graph(session_id: str, answer: str) -> bool:
-    """
-    Resume the graph from its checkpoint using the user's clarification answer.
-    Returns True if the graph completed, False if it paused again.
-    """
+def _resume_graph(session_id: str, answer: str) -> ClarificationRequest | None:
     graph = _get_graph()
     graph_config = {"configurable": {"thread_id": session_id}}
     result = graph.invoke(Command(resume=answer), graph_config)
-    return "__interrupt__" not in result
+    return result["pending_clarification"] if result.get("__interrupt__") else None
 
 
 async def stream_session(session_id: str) -> AsyncGenerator[str, None]:

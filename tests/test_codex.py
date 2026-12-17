@@ -137,8 +137,8 @@ class CodexTests(unittest.TestCase):
         session_id = str(uuid4())
         config = {**SESSION, 'provider': 'codex', 'codex_model': 'complex', 'codex_effort': 'high',
                   'agents': [{**SESSION['agents'][0], 'codex_model': 'fast', 'codex_effort': 'low'}]}
-        self.assertFalse(runner._execute_graph(config, session_id))
-        self.assertTrue(runner._resume_graph(session_id, 'Lake Park'))
+        self.assertEqual(runner._execute_graph(config, session_id)["question"], "Which park?")
+        self.assertIsNone(runner._resume_graph(session_id, 'Lake Park'))
         self.assertEqual(invoke.call_count, 5)
         self.assertEqual([call.args[0].model_name for call in invoke.call_args_list],
                          ['complex · high', 'fast · low', 'fast · low', 'complex · high', 'complex · high'])

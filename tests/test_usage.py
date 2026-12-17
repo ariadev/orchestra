@@ -55,7 +55,7 @@ class UsageTests(unittest.IsolatedAsyncioTestCase):
         replies = [
             '{"definition":"Picnic","questions":["Where?"]}',
             '{"needs_clarification":true,"clarification_question":"Which park?"}',
-            'Meet by the lake.', '{"response":"Bring food."}', '{}',
+            '{"needs_clarification":false,"response":"Meet by the lake."}', '{"response":"Bring food."}', '{}',
             '{"summary":"Picnic","deliverable":"Lake"}',
         ]
         proc = run.return_value = MagicMock(returncode=None)
@@ -104,10 +104,11 @@ class UsageTests(unittest.IsolatedAsyncioTestCase):
         async with asyncio.timeout(10):
             async for line in runner.stream_session(sid):
                 event = json.loads(line.removeprefix('data: '))
+                if event['type'] == 'agent_response':
+                    self.assertIn(event['content'], ['Meet by the lake.', 'Bring food.'])
                 if event['type'] == 'clarification_request':
                     self.assertEqual(event['usage']['calls'], 2)
-                    while not runner.session_is_interrupted(sid):
-                        await asyncio.sleep(0.01)
+                    self.assertTrue(runner.session_is_interrupted(sid))
                     await runner.resume_session(sid, 'Lake Park')
         self.assertEqual(event['type'], 'session_end')
         self.assertEqual(event['usage'], dict(calls=6, total_tokens=7500, input_tokens=7200,
