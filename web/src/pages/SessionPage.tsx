@@ -1,6 +1,7 @@
 import { Chart, ToolActivity } from './Tools'
 import { DecisionBoard, Intervention, VoteResult } from './DecisionBoard'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { nextPreview, type Preview } from '../lib/preview'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { retrySynthesis, streamSession, submitClarification } from '../lib/api'
@@ -50,6 +51,7 @@ type Props =
   | { mode: 'replay'; session: SavedSession; onBack: () => void }
 
 export default function SessionPage(props: Props) {
+  const [preview, setPreview] = useState<Preview | null>(null)
   const [events, setEvents] = useState<SessionEvent[]>([])
   const [status, setStatus] = useState<SessionStatus>(
     props.mode === 'replay' ? props.session.status : 'connecting',
@@ -90,9 +92,23 @@ export default function SessionPage(props: Props) {
   // Live mode: connect SSE stream
   useEffect(() => {
     if (props.mode !== 'live') return
+    let draft: Preview | null = null
+    let frame: number | undefined
+    function flush() {
+      if (frame !== undefined) cancelAnimationFrame(frame)
+      frame = undefined
+      setPreview(draft)
+    }
     const stop = streamSession(
       props.sessionId,
       (event) => {
+        draft = nextPreview(draft, event)
+        if (event.type === 'answer_delta') {
+          // Coalesce bursts without adding tokens to transcript history.
+          frame ??= requestAnimationFrame(flush)
+          return
+        }
+        flush()
         setEvents(prev => [...prev, event])
         if (event.type === 'session_start') {
           setStatus('framing')
@@ -112,9 +128,16 @@ export default function SessionPage(props: Props) {
           setStatus('error')
         }
       },
-      () => setStatus('error'),
+      () => {
+        draft = null
+        flush()
+        setStatus('error')
+      },
     )
-    return stop
+    return () => {
+      stop()
+      if (frame !== undefined) cancelAnimationFrame(frame)
+    }
   }, [props.mode]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Auto-scroll when new events arrive
@@ -122,7 +145,7 @@ export default function SessionPage(props: Props) {
     if (atBottomRef.current && feedRef.current) {
       feedRef.current.scrollTop = feedRef.current.scrollHeight
     }
-  }, [events, showBoard])
+  }, [events, showBoard, preview, agentsCollapsed])
 
   function handleScroll() {
     const el = feedRef.current
@@ -225,7 +248,10 @@ export default function SessionPage(props: Props) {
                 <p className="text-[12px] text-[var(--c-muted-2)] py-4">Connecting to session…</p>
               )}
 
-              {visibleEvents.map((event, i) => (
+              {visibleEvents.map((event, i) => event.type === 'agent_thinking' && (
+                status === 'error' || status === 'done' ||
+                (preview?.stage === 'agent' && preview.agent === event.agent)
+              ) ? null : (
                 <EventBlock
                   key={i}
                   event={event}
@@ -237,7 +263,19 @@ export default function SessionPage(props: Props) {
                 />
               ))}
 
-              {status === 'framing' &&
+              {preview && (
+                <div className="py-3 ps-3 border-s-2 border-[var(--c-border)] mb-2">
+                  <span className="text-[13px] font-semibold">{preview.agent}</span>
+                  <span className="mx-2 text-xs text-[var(--c-muted)]">
+                    {preview.stage === 'agent' ? 'responding' : preview.stage}…
+                  </span>
+                  {!(agentsCollapsed && preview.stage === 'agent') && (
+                    <div className="prose-session whitespace-pre-wrap mt-2">{preview.text}</div>
+                  )}
+                </div>
+              )}
+
+              {!preview && status === 'framing' &&
                 props.mode === 'live' &&
                 !events.some(e => e.type === 'facilitator_framing') && (
                 <FramingSkeleton />
@@ -252,7 +290,7 @@ export default function SessionPage(props: Props) {
                   {retryError && <p role="alert" className="text-[var(--c-error)]">{retryError}</p>}
                 </div>
               )}
-              {status === 'synthesizing' &&
+              {!preview && status === 'synthesizing' &&
                 !events.some(e => e.type === 'synthesis') && (
                 <SynthesisSkeleton />
               )}
@@ -330,7 +368,7 @@ interface EventBlockProps {
   title: string
 }
 
-function EventBlock({ event, collapsed, sessionId, allEvents, dir, title }: EventBlockProps) {
+const EventBlock = memo(function EventBlock({ event, collapsed, sessionId, allEvents, dir, title }: EventBlockProps) {
   switch (event.type) {
     case 'tool_activity':         return <ToolActivity event={event} />
     case 'intervention':          return <Intervention event={event} />
@@ -356,7 +394,7 @@ function EventBlock({ event, collapsed, sessionId, allEvents, dir, title }: Even
     case 'error':                 return <ErrorBlock message={event.message} />
     default:                      return null
   }
-}
+})
 
 function SessionStartBlock({ event }: { event: SessionStartEvent }) {
   return (

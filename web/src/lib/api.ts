@@ -1,3 +1,4 @@
+import type { AnswerDelta } from './preview'
 import { getProvider } from './ai'
 import type { ToolOptions, CodexChoice, ModelId, OutputType, ResponseStyle, Language, SessionEvent, InterventionEvent } from '../types'
 
@@ -72,14 +73,14 @@ async function postInput(sessionId: string, action: 'clarify' | 'intervene', pay
 
 export function streamSession(
   sessionId: string,
-  onEvent: (event: SessionEvent) => void,
+  onEvent: (event: SessionEvent | AnswerDelta) => void,
   onError: (err: Error) => void,
 ): () => void {
   const es = new EventSource(`${API_BASE}/sessions/${sessionId}/events`)
 
   es.onmessage = (e) => {
     try {
-      const data = JSON.parse(e.data as string) as SessionEvent
+      const data = JSON.parse(e.data as string) as SessionEvent | AnswerDelta
       onEvent(data)
       if (data.type === 'session_end' || data.type === 'error') {
         es.close()
