@@ -31,6 +31,7 @@ from langgraph.types import interrupt
 
 import events
 import interventions
+from tools import runtime
 from models import discussion_context, has_shared_history, get_llm
 from state import (
     AgentConfig,
@@ -199,7 +200,7 @@ def agent_decide_node(state: DiscussionState) -> dict:
     events.agent_thinking(agent_cfg["name"], agent_cfg["role"])
 
     decision, tokens = _take_turn(agent_cfg, state, current_round)
-    update: dict = {}
+    update: dict = {"tool_log": decision.pop("tool_log", state.get("tool_log", []))}
     if is_first_agent:
         update["current_round"] = current_round
         update["round_version"] = version
@@ -304,6 +305,7 @@ def agent_commit_node(state: DiscussionState) -> dict:
     events.agent_response(agent_cfg["name"], agent_cfg["role"], content, current_round, model, tokens, **details)
 
     return {
+        "tool_log": draft.get("tool_log", state.get("tool_log", [])),
         "responses": [resp],
         "current_agent_index": agent_idx + 1,
         "current_agent_draft": None,
@@ -376,6 +378,9 @@ def _take_turn(agent_cfg: AgentConfig, state: DiscussionState, current_round: in
     # Prompt redaction alone is insufficient for stateful providers.
     scope = f"opening:{state['current_agent_index']}" if current_round == 1 else ""
     llm = get_llm(state, model, temperature=0.8, agent=agent_cfg, scope=scope)
+    if state.get("tools", {}).get("enabled"):
+        raw, tokens, log = runtime.invoke(llm, system_msg, human_msg, state, agent_cfg["name"], current_round)
+        return dict(_parse_decision(raw), tool_log=log), tokens
     result = llm.invoke([system_msg, human_msg])
     raw = result.content
     tokens = events.record_usage(result)

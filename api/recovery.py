@@ -28,6 +28,8 @@ def _restore(saved: dict, inbox: Controls) -> dict:
         match event['type']:
             case 'facilitator_framing':
                 state['framing'] = event
+            case 'tool_activity' if event['status'] != 'started':
+                state.setdefault('tool_log', []).append(event)
             case 'agent_response':
                 state['responses'].append(dict(event, agent_name=event['agent']))
             case 'clarification_answer':

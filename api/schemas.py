@@ -35,7 +35,16 @@ class AgentConfig(CodexOptions):
         return v
 
 
+class ToolSettings(BaseModel):
+    enabled: bool = False
+    web: bool = False
+    analysis: bool = False
+    max_per_turn: int = Field(default=5, ge=1, le=8)
+    max_per_session: int = Field(default=20, ge=1, le=50)
+
+
 class SessionRequest(CodexOptions):
+    tools: ToolSettings = Field(default_factory=ToolSettings)
     provider: Provider = "openai"
     topic: str
     agents: list[AgentConfig]

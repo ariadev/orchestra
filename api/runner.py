@@ -163,6 +163,8 @@ def _execute_graph(config: dict, session_id: str) -> ClarificationRequest | None
 
     initial_state: DiscussionState = {
         "session_id": session_id,
+        "tools": config.get("tools", {}),
+        "tool_log": [],
         "provider": config.get("provider", "openai"),
         "codex_model": config.get("codex_model"),
         "codex_effort": config.get("codex_effort"),
