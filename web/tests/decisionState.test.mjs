@@ -27,11 +27,36 @@ test('intervening does not clear a pending vote, only a result does', () => {
   assert.deepEqual(tally(board.votes[0]), [['A', 2], [null, 1]])
 })
 
-test('structured responses retain earlier proposals, ignoring legacy text-only events', () => {
-  const first = { type: 'agent_response', agent: 'Alex', proposal: 'Pilot', argument: 'Cheap' }
-  const next = { ...first, revision: 'Smaller pilot' }
-  const board = decisionState([{ type: 'agent_response', content: 'Old' }, first, next])
-  assert.deepEqual(board.proposals, [first, next])
+test('agent histories keep earlier rounds newest first and isolate legacy responses', () => {
+  const first = { type: 'agent_response', agent: 'Alex', round: 1, proposal: 'Pilot', argument: 'Cheap' }
+  const next = { ...first, round: 2, revision: 'Smaller pilot' }
+  const old = { type: 'agent_response', agent: 'Jo', round: 1, content: 'Old' }
+  const board = decisionState([first, old, next])
+  assert.deepEqual(board.agents.map(a => a.responses), [[next, first], [old]])
+})
+
+test('activity follows each turn and resets without losing history', () => {
+  const events = [
+    { type: 'session_start', agents: [{ name: 'Jo' }, { name: 'Alex' }] },
+    { type: 'round_start', round: 1 },
+    { type: 'agent_thinking', agent: 'Alex' },
+  ]
+  const activity = () => decisionState(events).agents.map(a => a.activity)
+  assert.deepEqual(activity(), ['Waiting for turn', 'Thinking'])
+  events.push({ type: 'clarification_request', agent: 'Alex' })
+  assert.equal(activity()[1], 'Awaiting clarification')
+  events.push({ type: 'clarification_answer', agent: 'Alex' })
+  assert.equal(activity()[1], 'Thinking')
+  const tool = { type: 'tool_activity', agent_name: 'Alex', tool: 'web_search', status: 'started' }
+  events.push(tool)
+  assert.equal(activity()[1], 'Using web search')
+  events.push({ ...tool, status: 'success' })
+  assert.equal(activity()[1], 'Thinking')
+  events.push({ type: 'agent_response', agent: 'Alex', round: 1, proposal: 'Pilot' })
+  assert.equal(activity()[1], 'Responded')
+  events.push({ type: 'round_start', round: 2 })
+  assert.equal(activity()[1], 'Waiting for turn')
+  assert.equal(decisionState(events).agents[1].responses.length, 1)
 })
 
 test('a constraint reopens old choices and synthesis replaces provisional wording', () => {

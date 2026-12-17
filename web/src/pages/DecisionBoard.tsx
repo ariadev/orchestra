@@ -1,17 +1,18 @@
 import { Evidence } from './Tools'
 import { useState } from 'react'
-import { CheckCircle2, CircleHelp, PanelsTopLeft, Vote } from 'lucide-react'
+import { CheckCircle2, ChevronRight, CircleHelp, PanelsTopLeft, Vote } from 'lucide-react'
 import type { InterventionEvent, SessionEvent, SessionStatus, VoteResultEvent } from '../types'
 import { decisionState, tally } from '../lib/decisionState'
 import { intervene } from '../lib/api'
 
-const card = 'mb-3 rounded-lg border border-[var(--c-border)] p-3 text-xs leading-relaxed text-[var(--c-body)] [overflow-wrap:anywhere]'
+const card = 'mb-3 rounded-lg border border-[var(--c-border)] text-xs leading-relaxed text-[var(--c-body)] [overflow-wrap:anywhere]'
+const paddedCard = `${card} p-3`
 const label = 'flex items-center gap-2 text-xs font-semibold text-[var(--c-fg)]'
 const note = 'text-[11px] leading-relaxed text-[var(--c-secondary)]'
 
 export function Intervention({ event }: { event: InterventionEvent }) {
   return (
-    <div className={`${card} bg-[var(--c-surface)]`}>
+    <div className={`${paddedCard} bg-[var(--c-surface)]`}>
       <div className={label}>You · {event.kind === 'vote' ? 'Vote requested' : event.kind}</div>
       {event.text && <p dir="auto" className="mt-1 whitespace-pre-wrap">{event.text}</p>}
     </div>
@@ -20,7 +21,7 @@ export function Intervention({ event }: { event: InterventionEvent }) {
 
 export function VoteResult({ event }: { event: VoteResultEvent }) {
   return (
-    <div className={card}>
+    <div className={paddedCard}>
       <h3 className={label}><Vote size={15} /> Vote results · Round {event.round}</h3>
       {tally(event).map(([choice, count]) => (
         <div key={JSON.stringify(choice)} className="my-2">
@@ -68,7 +69,7 @@ function Composer({ sessionId, pending, results }: { sessionId: string; pending:
   }
 
   return (
-    <fieldset disabled={sending} className={`${card} bg-[var(--c-surface)] min-w-0`}>
+    <fieldset disabled={sending} className={`${paddedCard} bg-[var(--c-surface)] min-w-0`}>
       <div className="flex gap-1 mb-2">
         {(['challenge', 'constraint'] as const).map(option => (
           <button key={option} aria-pressed={kind === option} onClick={() => setKind(option)}
@@ -97,11 +98,12 @@ interface Props {
   events: SessionEvent[]
   sessionId?: string
   status: SessionStatus
+  responding?: string
   maxRounds: number
 }
 
-export function DecisionBoard({ events, sessionId, status, maxRounds }: Props) {
-  const { round, review, settled, questions, proposals, interventions, votes, pending } = decisionState(events)
+export function DecisionBoard({ events, sessionId, status, maxRounds, responding }: Props) {
+  const { round, review, settled, questions, agents, interventions, votes, pending } = decisionState(events)
   const active = status === 'framing' || status === 'running' || status === 'awaiting_clarification'
   return (
     <div className="p-4 max-w-xl mx-auto [overflow-wrap:anywhere]">
@@ -110,6 +112,32 @@ export function DecisionBoard({ events, sessionId, status, maxRounds }: Props) {
         <span className={`${note} font-mono`}>{round ? `Round ${round} / ${maxRounds}` : `Max ${maxRounds} rounds`}</span>
       </div>
       {sessionId && active && <Composer sessionId={sessionId} pending={pending} results={votes.length} />}
+      <h3 className={`${label} mb-2`}>Agents · {agents.length}</h3>
+      {agents.map(({ name, activity, responses }) => (
+        <details key={name} className={`${card} group`}>
+          <summary className={`${label} cursor-pointer list-none p-3 [&::-webkit-details-marker]:hidden`}>
+            <ChevronRight size={14} className="shrink-0 group-open:rotate-90" />
+            <bdi>{name}</bdi>
+            <span className={`${note} ml-auto text-right font-normal`}>
+              {status === 'error' ? 'Session stopped' : !active ? 'Finished'
+                : responding === name ? 'Responding' : activity}
+            </span>
+          </summary>
+          {!responses.length && <p className={`${note} px-3 pb-3`}>No responses yet.</p>}
+          {responses.map(event => (
+            <article key={event.round} className="border-t border-[var(--c-border-subtle)] p-3">
+              <h4 className={label}>Round {event.round}</h4>
+              {event.proposal && <p dir="auto" className="mt-1">{event.proposal}</p>}
+              {![event.proposal, event.argument, event.challenge, event.revision].some(Boolean) && (
+                <p dir="auto" className="mt-1 whitespace-pre-wrap">{event.content}</p>
+              )}
+              {[['Reason', event.argument], ['Challenge', event.challenge], ['Revision', event.revision]].map(([title, value]) => value && (
+                <div className={`${note} mt-2`} key={title}><strong>{title}</strong><p dir="auto">{value}</p></div>
+              ))}
+            </article>
+          ))}
+        </details>
+      ))}
       <Evidence events={events} />
       {review && <div className={`${note} mb-4`}>
         <strong>Round {review.round} review · {review.decision}</strong>
@@ -124,23 +152,13 @@ export function DecisionBoard({ events, sessionId, status, maxRounds }: Props) {
         { title: 'Settled choices', items: settled, Icon: CheckCircle2 },
         { title: 'Open questions', items: questions, Icon: CircleHelp },
       ].map(({ title, items, Icon }) => (
-        <section className={card} key={title}>
+        <section className={paddedCard} key={title}>
           <h3 className={label}><Icon size={14} />{title}<span className={`${note} ml-auto`}>{items.length}</span></h3>
           {items.map((item, i) => <p key={i} dir="auto" className="mt-2 pt-2 border-t border-[var(--c-border-subtle)]">{item}</p>)}
           {!items.length && <p className={`${note} mt-1`}>None recorded</p>}
         </section>
       ))}
-      <h3 className={`${label} mt-5 mb-2`}>Proposals & reasons · {proposals.length}</h3>
-      {!proposals.length && <p className={note}>No structured proposals yet.</p>}
-      {proposals.reverse().map(event => (
-        <article key={`${event.round}-${event.agent}`} className={card}>
-          <div className={label}>{event.agent}<span className={`${note} ml-auto shrink-0`}>Round {event.round}</span></div>
-          {event.proposal && <p dir="auto" className="mt-1">{event.proposal}</p>}
-          {[['Reason', event.argument], ['Challenge', event.challenge], ['Revision', event.revision]].map(([title, value]) => value && (
-            <div className={`${note} mt-2`} key={title}><strong>{title}</strong><p dir="auto">{value}</p></div>
-          ))}
-        </article>
-      ))}
+
     </div>
   )
 }

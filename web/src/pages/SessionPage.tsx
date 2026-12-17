@@ -316,7 +316,8 @@ export default function SessionPage(props: Props) {
           </div>
         </main>
         <aside aria-label="Decision board" className={`w-full overflow-y-auto lg:block lg:w-[36%] lg:max-w-md lg:border-l border-[var(--c-border)] ${showBoard ? '' : 'hidden'}`}>
-          <DecisionBoard events={events} status={status} sessionId={sessionId}
+          <DecisionBoard responding={preview?.stage === 'agent' ? preview.agent : undefined}
+            events={events} status={status} sessionId={sessionId}
             maxRounds={props.mode === 'live' ? props.config.discussion_rounds : props.session.config.discussion_rounds} />
         </aside>
       </div>
