@@ -53,3 +53,14 @@ def get_synthesis_llm(state: DiscussionState) -> ChatOpenAI | CodexChat:
 
 def get_extractor_llm(state: DiscussionState) -> ChatOpenAI | CodexChat:
     return get_llm(state, EXTRACTOR_MODEL, temperature=0.2)
+
+
+def discussion_context(state: DiscussionState) -> str:
+    """Preserve original constraints and answers across independent model calls."""
+    definition = state['framing']['definition']
+    if has_shared_history(state):
+        return definition
+    parts = [definition, 'Original request: ' + state['topic']]
+    for record in state.get('clarification_history', []):
+        parts.append(f"Question: {record['question']}\nUser answer: {record['answer']}")
+    return '\n\n'.join(parts)

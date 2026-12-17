@@ -30,7 +30,7 @@ from langchain_core.messages import SystemMessage, HumanMessage
 from langgraph.types import interrupt
 
 import events
-from models import has_shared_history, get_llm
+from models import discussion_context, has_shared_history, get_llm
 from state import (
     AgentConfig,
     AgentResponse,
@@ -160,7 +160,8 @@ _PHASE_GUIDANCE = {
     "converge": (
         "This is the final round. Drive toward concrete conclusions and commitments. "
         "Synthesize your position on each active agenda item. Be decisive — do not open "
-        "new threads. Every claim should be something you are prepared to stand behind."
+        "new threads. If already settled, give a concrete implementation or verification step "
+        "instead of repeating the decision."
     ),
 }
 
@@ -192,7 +193,7 @@ def agent_decide_node(state: DiscussionState) -> dict:
 
     # Build context blocks
     framing = state["framing"]
-    definition = framing["definition"]
+    definition = discussion_context(state)
     questions_block = "\n".join(f"{i+1}. {q}" for i, q in enumerate(framing["questions"]))
     decision_log_block = (
         "\n".join(f"- {d}" for d in state["decision_log"])
@@ -202,7 +203,7 @@ def agent_decide_node(state: DiscussionState) -> dict:
     open_items_block = (
         "\n".join(f"{i+1}. {item}" for i, item in enumerate(state["open_items"]))
         if state["open_items"]
-        else "(No active items yet — surface the most important questions and tensions.)"
+        else "(No active items. Address the key questions without inventing new issues.)"
     )
 
     # current_round_block: responses committed so far this round
@@ -405,7 +406,7 @@ def _finalize_with_clarification(
     )
     human_msg = HumanMessage(
         content=_HUMAN_FINALIZE_TMPL.format(
-            definition=framing["definition"],
+            definition=discussion_context(state),
             name=agent_cfg["name"],
             role=agent_cfg["role"],
             persona=agent_cfg["persona"],

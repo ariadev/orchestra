@@ -34,9 +34,12 @@ class LiveCacheTests(unittest.IsolatedAsyncioTestCase):
                 if event['type'] == 'error':
                     self.fail(event['message'])
                 if event['type'] == 'clarification_request':
-                    while not runner.session_is_interrupted(sid):
-                        await asyncio.sleep(0.05)
+                    self.assertTrue(runner.session_is_interrupted(sid))
                     await runner.resume_session(sid, 'Make reasonable assumptions.')
+                if event['type'] == 'agent_response':
+                    self.assertNotIn('"needs_clarification"', event['content'])
+                if event['type'] == 'round_extraction':
+                    self.assertNotEqual(event['summary'], '(extraction failed)')
                 if event['type'] == 'synthesis':
                     self.assertTrue(event['deliverable'].strip())
                     self.assertFalse(event['deliverable'].lstrip().startswith('{'))

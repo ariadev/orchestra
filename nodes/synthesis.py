@@ -9,7 +9,7 @@ import json
 from langchain_core.messages import SystemMessage, HumanMessage
 
 import events
-from models import has_shared_history, get_synthesis_llm
+from models import discussion_context, has_shared_history, get_synthesis_llm
 from state import DiscussionState, SynthesisOutput
 
 # ------------------------------------------------------------------
@@ -28,7 +28,8 @@ Respond ONLY with a valid JSON object — no markdown fences, no commentary:
 Rules for all types:
 - "deliverable" is the primary output — the actual artifact, not a summary of a discussion.
 - Write "deliverable" in clean Markdown with proper headings, lists, and structure.
-- "key_decisions" captures notable choices made during deliberation (3–6 bullets, specific).
+- "key_decisions" lists only settled choices. Use [] when there was no agreement.
+- Distinguish your recommendation from consensus. Mention material dissent and assumptions.
 - "open_questions" lists only genuinely unresolved issues that need follow-up (use [] if none).
 - "summary" stands alone as a brief description of the artifact and how it was shaped.
 """
@@ -211,7 +212,7 @@ def synthesis_node(state: DiscussionState) -> dict:
             content=_HUMAN_TMPL.format(
                 output_type=output_type,
                 language_label=language_label,
-                definition=framing["definition"],
+                definition=discussion_context(state),
                 questions=questions_block,
                 decision_log_block=decision_log_block,
                 open_items_block=open_items_block,

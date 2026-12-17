@@ -128,7 +128,7 @@ def round_end(round_num: int) -> None:
     _emit({
         "type": "round_end",
         "round": round_num,
-        "ui": {"label": f"Final Round {round_num}"},
+        "ui": {"label": f"Round {round_num} complete"},
     })
 
 

@@ -13,7 +13,7 @@ import json
 from langchain_core.messages import SystemMessage, HumanMessage
 
 import events
-from models import has_shared_history, get_extractor_llm
+from models import discussion_context, has_shared_history, get_extractor_llm
 from state import AgentResponse, DiscussionState, RoundSummary
 
 _SYSTEM = """\
@@ -27,16 +27,22 @@ contested. Write in past tense. Be specific — name the agents and positions. D
 - decisions: Only conclusions the agents clearly converged on. If something is still contested, \
 it is NOT a decision. Do not duplicate items already in the decision log. Return an empty list \
 if nothing was settled.
-- open_items: The complete updated list of unresolved tensions and questions. Remove items from \
-the previous list that were answered or dissolved this round. Add genuinely new unresolved \
-tensions or questions. Keep each item as one precise sentence. Limit to the 6 most important items.
+- resolved_ids: Use only the integer IDs of current open items actually answered or made
+irrelevant this round. A restatement, conditional recommendation, or continued disagreement
+is NOT a resolution. Return [] if none. Unlisted items carry forward automatically.
+- new_items: Turn each material disagreement or unresolved assumption in the summary into
+one actionable question unless already tracked by a current open item ID. This includes
+implicit tensions and disputed key questions from the original topic. If agents favor
+different options and no IDs exist, new_items MUST contain the disputed tradeoff.
+Never repeat or rephrase a tracked item. Keep at most six items total including carried items.
 - Respond ONLY with valid JSON — no markdown fences, no commentary.
 
 Output schema:
 {
   "summary": "<3-4 sentence round digest>",
   "decisions": ["<new settled conclusion>", ...],
-  "open_items": ["<unresolved tension or question>", ...]
+  "resolved_ids": [],
+  "new_items": ["<new unresolved question>", ...]
 }
 """
 
@@ -58,7 +64,7 @@ Write the summary, decisions, and open items in {language_label}.
 ## Current decision log (do not duplicate these)
 {decision_log_block}
 
-## Current open items (update this list — resolve answered ones, add new ones)
+## Current open items by ID
 {open_items_block}
 
 ## Round {round_num} agent responses
@@ -81,7 +87,7 @@ def round_extractor_node(state: DiscussionState) -> dict:
         else "(none yet)"
     )
     open_items_block = (
-        "\n".join(f"- {item}" for item in state["open_items"])
+        "\n".join(f"{i}. {item}" for i, item in enumerate(state["open_items"], 1))
         if state["open_items"]
         else "(none yet)"
     )
@@ -103,7 +109,7 @@ def round_extractor_node(state: DiscussionState) -> dict:
         SystemMessage(content=_SYSTEM),
         HumanMessage(
             content=_HUMAN_TMPL.format(
-                definition=framing["definition"],
+                definition=discussion_context(state),
                 questions=questions_block,
                 language_label=language_label,
                 decision_log_block=decision_log_block,
@@ -118,16 +124,18 @@ def round_extractor_node(state: DiscussionState) -> dict:
     events.record_usage(result)
     raw = result.content
     extracted = _parse(raw)
-
-    previous_items = set(state["open_items"])
-    new_items = set(extracted["open_items"])
-    items_resolved = sorted(previous_items - new_items)
-    items_added = sorted(new_items - previous_items)
+    previous = state["open_items"]
+    resolved = extracted["resolved_ids"]
+    items_resolved = [item for i, item in enumerate(previous, 1) if i in resolved]
+    retained = [item for i, item in enumerate(previous, 1) if i not in resolved]
+    items_added = _novel(extracted["new_items"], previous)[:max(0, 6 - len(retained))]
+    open_items = retained + items_added
+    decisions = _novel(extracted["decisions"], state["decision_log"])
 
     summary: RoundSummary = {
         "round": current_round,
         "summary": extracted["summary"],
-        "decisions_added": extracted["decisions"],
+        "decisions_added": decisions,
         "items_resolved": items_resolved,
         "items_added": items_added,
     }
@@ -135,16 +143,16 @@ def round_extractor_node(state: DiscussionState) -> dict:
     events.round_extraction(
         round_num=current_round,
         summary=extracted["summary"],
-        decisions_added=extracted["decisions"],
+        decisions_added=decisions,
         items_resolved=items_resolved,
         items_added=items_added,
-        open_items=extracted["open_items"],
+        open_items=open_items,
     )
 
     return {
         "round_summaries": [summary],
-        "decision_log": extracted["decisions"],
-        "open_items": extracted["open_items"],
+        "decision_log": decisions,
+        "open_items": open_items,
         "current_agent_index": 0,  # reset for next round
     }
 
@@ -158,20 +166,31 @@ def _format_responses(responses: list[AgentResponse]) -> str:
     return "\n\n---\n\n".join(lines)
 
 
-def _parse(raw: str) -> dict:
-    try:
-        text = raw.strip()
-        if text.startswith("```"):
-            text = text.split("\n", 1)[1] if "\n" in text else text[3:]
-            text = text.rsplit("```", 1)[0].strip()
-        data = json.loads(text)
-        if "summary" in data and "decisions" in data and "open_items" in data:
-            return {
-                "summary": str(data["summary"]),
-                "decisions": [str(d) for d in data.get("decisions", [])],
-                "open_items": [str(i) for i in data.get("open_items", [])],
-            }
-    except (json.JSONDecodeError, KeyError, ValueError):
-        pass
+def _novel(candidates: list[str], existing: list[str]) -> list[str]:
+    seen = {text.strip().casefold() for text in existing}
+    result = []
+    for text in candidates:
+        text = text.strip()
+        if text and text.casefold() not in seen:
+            seen.add(text.casefold())
+            result.append(text)
+    return result
 
-    return {"summary": raw[:500] if raw else "(extraction failed)", "decisions": [], "open_items": []}
+
+def _parse(raw: str) -> dict:
+    text = raw.strip()
+    if text.startswith("```"):
+        text = text.split("\n", 1)[1] if "\n" in text else text[3:]
+        text = text.rsplit("```", 1)[0].strip()
+    try:
+        data = json.loads(text)
+    except ValueError:
+        data = None
+    if (isinstance(data, dict) and isinstance(data.get("summary"), str)
+            and data["summary"].strip() and isinstance(data.get("resolved_ids"), list)
+            and all(type(i) is int for i in data["resolved_ids"])
+            and all(isinstance(data.get(key), list) and all(isinstance(x, str) for x in data[key])
+                    for key in ("decisions", "new_items"))):
+        return data
+    # A malformed extraction must not silently close the previous agenda.
+    return {"summary": "(extraction failed)", "decisions": [], "resolved_ids": [], "new_items": []}
