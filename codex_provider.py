@@ -9,8 +9,8 @@ from tempfile import TemporaryDirectory
 from langchain_core.messages import AIMessage, BaseMessage
 
 
-# Keep the CLI environment prefix stable without sharing files between sessions.
-session_cwd: ContextVar[str | None] = ContextVar('session_cwd', default=None)
+# Set only inside the discussion runner. Setup and schema requests remain one-shot.
+discussion = ContextVar('codex_discussion', default=None)
 
 
 class CodexError(RuntimeError):
@@ -48,6 +48,9 @@ class CodexChat:
             {'role': 'user' if m.type == 'human' else m.type, 'content': m.content}
             for m in messages
         ], ensure_ascii=False)
+        session = discussion.get()
+        if session is not None and schema is None:
+            return session.invoke(self.model, self.effort, prompt)
         args = ['exec', '--ephemeral', '--ignore-user-config', '--skip-git-repo-check',
                 '--sandbox', 'read-only', '--json',
                 '-c', 'forced_login_method="chatgpt"', '-c', 'web_search="disabled"',
@@ -73,7 +76,7 @@ class CodexChat:
                 path = Path(folder) / 'schema.json'
                 path.write_text(json.dumps(schema), encoding='utf-8')
                 args.extend(['--output-schema', str(path)])
-            result = _run([*args, '-'], timeout=180, input=prompt, cwd=session_cwd.get() or folder)
+            result = _run([*args, '-'], timeout=180, input=prompt, cwd=folder)
         if result.returncode:
             # CLI diagnostics may include private account information or prompt text.
             raise CodexError('Codex request failed. Check server CLI version, login, model access and usage limits.')

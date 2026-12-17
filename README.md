@@ -102,7 +102,14 @@ automatic session naming are separate. Cached tokens are part of input, not addi
 The percentage is cached input divided by total input, not the fraction of calls with hits.
 Missing provider counts and older recordings are marked unavailable or partial.
 Agents share a prompt prefix and API-key sessions send a session-specific cache key.
-Codex runs isolated ephemeral calls, so matching prefixes do not guarantee a cache hit.
+Codex uses one private app-server per discussion and one ephemeral thread per model.
+Threads survive clarification pauses but are never shared between discussions. Each new
+model starts cold. Single-model discussions refer to earlier turns instead of copying
+the transcript back into each request. Mixed-model sessions still send explicit context.
+To benchmark with your signed-in Codex account, run
+`ORCHESTRA_LIVE_CACHE=1 python -m unittest discover -s tests -p test_live_cache.py`.
+This spends account credits on a three-agent discussion. The 70% target includes the cold
+start and is a benchmark for this workload, not a minimum for every session.
 
 ### macOS / Linux
 

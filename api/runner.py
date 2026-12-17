@@ -3,7 +3,6 @@ import asyncio
 import contextvars
 import json
 import uuid
-from tempfile import TemporaryDirectory
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from typing import AsyncGenerator
@@ -13,7 +12,8 @@ from langgraph.types import Command
 
 import events as ev_module
 from graph import build_graph
-from codex_provider import CodexChat, session_cwd
+from codex_provider import CodexChat, discussion
+from codex_session import CodexSession
 from state import DiscussionState
 from api import db
 
@@ -73,7 +73,7 @@ async def start_session(session_id: str, config: dict) -> None:
         return
     session["config"] = config
     if config.get("provider") == "codex":
-        session["workspace"] = TemporaryDirectory()
+        session["codex"] = CodexSession()
 
     loop = asyncio.get_running_loop()
     asyncio.create_task(_run_session(session_id, config, loop))
@@ -83,8 +83,8 @@ def _session_context(session: dict, loop: asyncio.AbstractEventLoop) -> contextv
     ctx = contextvars.copy_context()
     ctx.run(ev_module._queue_ctx.set, (session["queue"], loop))
     ctx.run(ev_module.usage_ctx.set, session.setdefault("usage", {}))
-    if workspace := session.get("workspace"):
-        ctx.run(session_cwd.set, workspace.name)
+    if codex := session.get("codex"):
+        ctx.run(discussion.set, codex)
     return ctx
 
 
@@ -158,8 +158,8 @@ async def _finalize_session(session_id: str) -> None:
     session = _sessions.get(session_id)
     if session is None:
         return
-    if workspace := session.pop("workspace", None):
-        workspace.cleanup()
+    if codex := session.pop("codex", None):
+        await codex.close()
     await session["queue"].put(None)
 
 
@@ -254,6 +254,8 @@ async def stream_session(session_id: str) -> AsyncGenerator[str, None]:
         config = session.get("config") or {}
         created_at = session.get("created_at", datetime.utcnow().isoformat())
         _sessions.pop(session_id, None)
+        if codex := session.pop("codex", None):
+            await codex.close()
 
         if collected and config:
             asyncio.create_task(

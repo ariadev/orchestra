@@ -30,7 +30,7 @@ from langchain_core.messages import SystemMessage, HumanMessage
 from langgraph.types import interrupt
 
 import events
-from models import get_llm
+from models import has_shared_history, get_llm
 from state import (
     AgentConfig,
     AgentResponse,
@@ -205,10 +205,9 @@ def agent_decide_node(state: DiscussionState) -> dict:
     )
 
     # current_round_block: responses committed so far this round
-    round_responses_so_far = [r for r in state["responses"] if r["round"] == current_round]
-    current_round_block = _build_current_round(round_responses_so_far)
-    agent_positions_block = _build_agent_positions(state["responses"], agent_cfg["name"])
-    prior_rounds_block = _build_prior_rounds(state["round_summaries"])
+    current_round_block, agent_positions_block, prior_rounds_block = _history_blocks(
+        state, current_round, agent_cfg["name"]
+    )
 
     style = state.get("response_style", "normal")
     language = state.get("language", "english")
@@ -398,10 +397,9 @@ def _finalize_with_clarification(
         if state["open_items"]
         else "(No active items yet.)"
     )
-    round_responses_so_far = [r for r in state["responses"] if r["round"] == current_round]
-    current_round_block = _build_current_round(round_responses_so_far)
-    agent_positions_block = _build_agent_positions(state["responses"], agent_cfg["name"])
-    prior_rounds_block = _build_prior_rounds(state["round_summaries"])
+    current_round_block, agent_positions_block, prior_rounds_block = _history_blocks(
+        state, current_round, agent_cfg["name"]
+    )
 
     style = state.get("response_style", "normal")
     language = state.get("language", "english")
@@ -489,6 +487,19 @@ def _round_phase(current: int, total: int) -> str:
     if current <= max(1, total // 3):
         return "explore"
     return "deepen"
+
+
+def _history_blocks(state: DiscussionState, current_round: int, name: str) -> tuple[str, str, str]:
+    responses = [r for r in state["responses"] if r["round"] == current_round]
+    if has_shared_history(state):
+        speakers = ", ".join(r["agent_name"] for r in responses)
+        return (
+            f"See earlier turns by {speakers}." if speakers else "You speak first this round.",
+            f"Use only earlier contributions assigned to {name}, if any.",
+            "See earlier round summaries in this conversation, if any.",
+        )
+    return (_build_current_round(responses), _build_agent_positions(state["responses"], name),
+            _build_prior_rounds(state["round_summaries"]))
 
 
 def _build_prior_rounds(summaries: list[RoundSummary]) -> str:

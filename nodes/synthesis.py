@@ -9,7 +9,7 @@ import json
 from langchain_core.messages import SystemMessage, HumanMessage
 
 import events
-from models import get_synthesis_llm
+from models import has_shared_history, get_synthesis_llm
 from state import DiscussionState, SynthesisOutput
 
 # ------------------------------------------------------------------
@@ -29,7 +29,7 @@ Rules for all types:
 - "deliverable" is the primary output — the actual artifact, not a summary of a discussion.
 - Write "deliverable" in clean Markdown with proper headings, lists, and structure.
 - "key_decisions" captures notable choices made during deliberation (3–6 bullets, specific).
-- "open_questions" lists only genuinely unresolved issues that need follow-up (omit if none).
+- "open_questions" lists only genuinely unresolved issues that need follow-up (use [] if none).
 - "summary" stands alone as a brief description of the artifact and how it was shaped.
 """
 
@@ -189,7 +189,8 @@ def synthesis_node(state: DiscussionState) -> dict:
     system_prompt += "\n" + _DELIVERY_STYLE.get(state.get("response_style"), _DELIVERY_STYLE["normal"])
 
     questions_block = "\n".join(f"{i+1}. {q}" for i, q in enumerate(framing["questions"]))
-    transcript = _build_transcript(state["responses"])
+    transcript = ("Use the preceding agent turns and round summaries in this conversation."
+                  if has_shared_history(state) else _build_transcript(state["responses"]))
 
     decision_log_block = (
         "\n".join(f"- {d}" for d in state.get("decision_log", []))
@@ -240,8 +241,10 @@ def _parse(raw: str, output_type: str) -> SynthesisOutput:
             text = text.split("\n", 1)[1] if "\n" in text else text[3:]
             text = text.rsplit("```", 1)[0].strip()
         data = json.loads(text)
+        if isinstance(data, dict):
+            data.setdefault("open_questions", [])
         required = {"output_type", "deliverable", "summary", "key_decisions", "open_questions"}
-        if required.issubset(data.keys()):
+        if isinstance(data, dict) and required.issubset(data):
             return data
     except (json.JSONDecodeError, KeyError, ValueError):
         pass

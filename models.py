@@ -3,7 +3,7 @@ Model registry and provider factory.
 """
 from langchain_openai import ChatOpenAI
 
-from codex_provider import CodexChat
+from codex_provider import CodexChat, discussion
 from state import AgentConfig, DiscussionState
 
 AVAILABLE_MODELS = {
@@ -17,6 +17,14 @@ FACILITATOR_MODEL = "gpt-5.4"
 REVIEWER_MODEL    = "gpt-5.4"
 SYNTHESIS_MODEL   = "gpt-5.4"
 EXTRACTOR_MODEL   = "gpt-5.4"
+
+
+def has_shared_history(state: DiscussionState) -> bool:
+    """Only omit transcripts when every role has actually used the same thread."""
+    session = discussion.get()
+    model = state.get("codex_model")
+    return (session is not None and model in session.threads
+            and all(agent.get("codex_model") == model for agent in state["agents_config"]))
 
 
 def get_llm(state: DiscussionState, model_id: str, temperature: float,

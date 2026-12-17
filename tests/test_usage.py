@@ -1,18 +1,33 @@
 import asyncio
 import json
 import os
-import subprocess
 import unittest
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from langchain_core.messages import AIMessage
 
 import events
 from api import runner
+from codex_provider import discussion
+from codex_session import CodexSession
 from models import get_llm
+from nodes.agents import _history_blocks
 
 
 class UsageTests(unittest.IsolatedAsyncioTestCase):
+    async def test_mixed_models_retain_explicit_transcript(self):
+        session = CodexSession()
+        self.addAsyncCleanup(session.close)
+        session.threads = {'a': 'first', 'b': 'second'}
+        state = dict(codex_model='a', agents_config=[{'codex_model': 'a'}, {'codex_model': 'b'}],
+                     round_summaries=[], responses=[dict(round=1, agent_name='Sam', role='Planner',
+                                                        content='Bring a picnic blanket.')])
+        token = discussion.set(session)
+        try:
+            self.assertIn('Bring a picnic blanket.', _history_blocks(state, 1, 'Kim')[0])
+        finally:
+            discussion.reset(token)
+
     def test_missing_usage_is_not_a_cache_miss(self):
         usage = {}
         token = events.usage_ctx.set(usage)
@@ -35,7 +50,7 @@ class UsageTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(model._get_request_payload('test')['prompt_cache_key'], session)
 
     @patch('api.runner.db.save_session', new_callable=AsyncMock)
-    @patch('codex_provider._run')
+    @patch('codex_session.asyncio.create_subprocess_exec')
     async def test_usage_across_clarification_and_replay(self, run, save):
         replies = [
             '{"definition":"Picnic","questions":["Where?"]}',
@@ -43,11 +58,43 @@ class UsageTests(unittest.IsolatedAsyncioTestCase):
             'Meet by the lake.', '{"response":"Bring food."}', '{}',
             '{"summary":"Picnic","deliverable":"Lake"}',
         ]
-        run.side_effect = [subprocess.CompletedProcess([], 0, '\n'.join(map(json.dumps, [
-            {'type': 'item.completed', 'item': {'type': 'agent_message', 'text': text}},
-            {'type': 'turn.completed', 'usage': {'input_tokens': 1200, 'output_tokens': 50,
-                                                 'cached_input_tokens': 1024 if i else 0}},
-        ]))) for i, text in enumerate(replies)]
+        proc = run.return_value = MagicMock(returncode=None)
+        proc.stdin.drain = AsyncMock()
+        proc.wait = AsyncMock()
+        proc.stdout = asyncio.StreamReader()
+        turns = []
+        threads = []
+
+        def send(data):
+            proc.stdout.feed_data(json.dumps(data).encode() + b'\n')
+
+        def respond(line):
+            msg = json.loads(line)
+            method, params = msg['method'], msg['params']
+            if method == 'initialized':
+                return
+            result = {}
+            if method == 'account/read':
+                result = {'account': {'type': 'chatgpt'}}
+            elif method == 'thread/start':
+                threads.append(params)
+                result = {'thread': {'id': f'thread-{len(threads)}'}}
+            elif method == 'turn/start':
+                i = len(turns)
+                turns.append(params)
+                result = {'turn': {'id': str(i)}}
+            send({'id': msg['id'], 'result': result})
+            if method == 'turn/start':
+                ids = dict(threadId=params['threadId'], turnId=str(i))
+                send(dict(method='item/completed', params=dict(
+                    **ids, item=dict(type='agentMessage', text=replies[i]))))
+                last = dict(inputTokens=1200, outputTokens=50, cachedInputTokens=1024 if i else 0)
+                send(dict(method='thread/tokenUsage/updated', params=dict(
+                    **ids, tokenUsage=dict(last=last, total={'inputTokens': 99999}))))
+                send(dict(method='turn/completed', params=dict(
+                    **ids, turn=dict(id=str(i), status='completed'))))
+
+        proc.stdin.write.side_effect = respond
         sid, _ = runner.create_session()
         config = {'topic': 'Picnic', 'provider': 'codex', 'discussion_rounds': 1,
                   'response_style': 'concise', 'agents': [
@@ -67,8 +114,16 @@ class UsageTests(unittest.IsolatedAsyncioTestCase):
                                               output_tokens=300, cached_input_tokens=5120,
                                               missing_calls=0, missing_cache_calls=0))
         self.assertEqual(json.loads(save.call_args.args[3][-1]), event)
-        self.assertEqual(len({c.kwargs['cwd'] for c in run.call_args_list}), 1)
-        prompts = [c.kwargs['input'] for c in run.call_args_list]
+        run.assert_awaited_once()
+        proc.stdin.close.assert_called_once()
+        self.assertFalse(os.path.exists(run.call_args.kwargs['cwd']))
+        self.assertEqual(len(threads), 1)
+        self.assertTrue(threads[0]['ephemeral'])
+        self.assertEqual(threads[0]['environments'], [])
+        self.assertEqual({turn['threadId'] for turn in turns}, {'thread-1'})
+        prompts = [turn['input'][0]['text'] for turn in turns]
+        for prompt in prompts[3:]:
+            self.assertNotIn('Meet by the lake.', prompt)
         self.assertEqual(prompts[1].split('## This round')[0], prompts[3].split('## This round')[0])
         for prompt in prompts[1:4]:
             self.assertIn('1–2 short', prompt)

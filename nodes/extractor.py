@@ -13,7 +13,7 @@ import json
 from langchain_core.messages import SystemMessage, HumanMessage
 
 import events
-from models import get_extractor_llm
+from models import has_shared_history, get_extractor_llm
 from state import AgentResponse, DiscussionState, RoundSummary
 
 _SYSTEM = """\
@@ -85,7 +85,11 @@ def round_extractor_node(state: DiscussionState) -> dict:
         if state["open_items"]
         else "(none yet)"
     )
-    responses_block = _format_responses(round_responses)
+    if has_shared_history(state):
+        speakers = ", ".join(r["agent_name"] for r in round_responses)
+        responses_block = f"Use the completed contributions above from: {speakers}."
+    else:
+        responses_block = _format_responses(round_responses)
 
     questions_block = "\n".join(
         f"{i+1}. {q}" for i, q in enumerate(framing["questions"])
