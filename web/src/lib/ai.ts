@@ -95,6 +95,9 @@ export async function getCodexStatus(signal: AbortSignal): Promise<CodexStatus> 
   if (!res.ok || typeof data?.available !== 'boolean' || typeof data.detail !== 'string') {
     throw new Error(typeof data?.detail === 'string' ? data.detail : `Unexpected response (${res.status})`)
   }
+  if (data.available && !data.models?.length) {
+    throw new Error('The API returned no models. Restart the Orchestra server, then retry.')
+  }
   if (data.models != null && (!Array.isArray(data.models) || data.models.some((m: CodexModel) =>
     !m || typeof m.id !== 'string' || !m.id || typeof m.name !== 'string' ||
     typeof m.description !== 'string' || typeof m.is_default !== 'boolean' ||

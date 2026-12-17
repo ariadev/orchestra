@@ -108,21 +108,19 @@ export function CodexControls({ agent, onChange }: { agent?: CodexChoice; onChan
         {(raw.codex_model || raw.codex_effort) && <button type="button" className="underline underline-offset-2" onClick={() => change(cleared)}>{agent ? 'Use global' : 'Reset'}</button>}
       </div>
       {stale && <p role="status">A previous choice is unavailable. Using the defaults shown below.</p>}
-      {models.length ? <>
-        <label className="block">Model
-          <select className={cls} value={value.codex_model ?? ''} onChange={e => change({ codex_model: e.target.value || null, codex_effort: null })}>
-            <option value="">{agent ? 'Global' : 'Server default'}{modelFor(models, agent ? defaults : {})?.name && ` · ${modelFor(models, agent ? defaults : {})?.name}`}</option>
-            {models.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
-          </select>
-        </label>
-        {model?.description && <p className="text-[var(--c-muted-2)] leading-relaxed">{model.description}</p>}
-        <label className="block">Reasoning effort
-          <select className={cls} disabled={!model?.efforts.length} value={value.codex_effort ?? ''} onChange={e => change({ ...value, codex_effort: e.target.value || null })}>
-            <option value="">{inherited ? 'Global' : 'Model default'}{effort && ` · ${effort}`}</option>
-            {model?.efforts.map(level => <option key={level} value={level}>{level}</option>)}
-          </select>
-        </label>
-      </> : <p>No model catalog available. Using server defaults.</p>}
+      <label className="block">Model
+        <select className={cls} value={value.codex_model ?? ''} onChange={e => change({ codex_model: e.target.value || null, codex_effort: null })}>
+          <option value="">{agent ? 'Global' : 'Server default'}{modelFor(models, agent ? defaults : {})?.name && ` · ${modelFor(models, agent ? defaults : {})?.name}`}</option>
+          {models.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+        </select>
+      </label>
+      {model?.description && <p className="text-[var(--c-muted-2)] leading-relaxed">{model.description}</p>}
+      <label className="block">Reasoning effort
+        <select className={cls} disabled={!model?.efforts.length} value={value.codex_effort ?? ''} onChange={e => change({ ...value, codex_effort: e.target.value || null })}>
+          <option value="">{inherited ? 'Global' : 'Model default'}{effort && ` · ${effort}`}</option>
+          {model?.efforts.map(level => <option key={level} value={level}>{level}</option>)}
+        </select>
+      </label>
     </div>
   )
 }
