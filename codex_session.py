@@ -8,6 +8,11 @@ from langchain_core.messages import AIMessage
 from codex_provider import CodexError, codex_env
 
 
+# Long reports can stream for many minutes. Bound silence separately from total time.
+_IDLE_SECONDS = 300
+_MAX_SECONDS = 1800
+
+
 _INSTRUCTIONS = (
     'You are a text-only discussion engine. Each turn supplies a new assignment as a JSON '
     'conversation. Follow only the latest conversation’s system instructions, role, language '
@@ -78,35 +83,42 @@ class CodexSession:
         if self.closed:
             raise CodexError('Discussion has ended.')
         try:
-            async with asyncio.timeout(180):
-                if self.proc is None:
-                    await self._start()
-                key = (model, scope)
-                if key not in self.threads:
-                    response = await self._request('thread/start', {
-                        'model': model, 'modelProvider': 'openai', 'ephemeral': True,
-                        'sandbox': 'read-only', 'approvalPolicy': 'never', 'environments': [],
-                        'baseInstructions': _INSTRUCTIONS,
+            async with asyncio.timeout(_MAX_SECONDS) as total:
+                async with asyncio.timeout(_IDLE_SECONDS):
+                    if self.proc is None:
+                        await self._start()
+                    key = (model, scope)
+                    if key not in self.threads:
+                        response = await self._request('thread/start', {
+                            'model': model, 'modelProvider': 'openai', 'ephemeral': True,
+                            'sandbox': 'read-only', 'approvalPolicy': 'never', 'environments': [],
+                            'baseInstructions': _INSTRUCTIONS,
+                        })
+                        self.threads[key] = response['thread']['id']
+                    thread = self.threads[key]
+                    response = await self._request('turn/start', {
+                        'threadId': thread, 'effort': effort, 'input': [{'type': 'text', 'text': prompt}],
                     })
-                    self.threads[key] = response['thread']['id']
-                thread = self.threads[key]
-                response = await self._request('turn/start', {
-                    'threadId': thread, 'effort': effort, 'input': [{'type': 'text', 'text': prompt}],
-                })
                 return await self._answer(thread, response['turn']['id'])
         except TimeoutError as exc:
-            raise CodexError('Server Codex turn timed out.') from exc
+            if total.expired():
+                raise CodexError('Codex turn exceeded the 30-minute limit.') from exc
+            raise CodexError('Codex turn was idle for 5 minutes.') from exc
         except (OSError, KeyError, ValueError, AttributeError, TypeError) as exc:
             raise CodexError('Cannot communicate with the server Codex CLI.') from exc
 
     async def _answer(self, thread, turn):
         text, usage = '', None
+        deadline = self.loop.time() + _IDLE_SECONDS
         while True:
-            event = await self._read()
+            async with asyncio.timeout_at(deadline):
+                event = await self._read()
             params = event.get('params', {})
             if params.get('threadId') != thread or params.get('turnId', turn) != turn:
                 continue
             method = event.get('method')
+            if method and (method.startswith('item/') or method == 'thread/tokenUsage/updated'):
+                deadline = self.loop.time() + _IDLE_SECONDS
             if method == 'item/completed' and params['item']['type'] == 'agentMessage':
                 text = params['item']['text'].strip()
             elif method == 'thread/tokenUsage/updated':
