@@ -17,7 +17,7 @@ from interventions import Controls, controls
 from codex_provider import CodexChat, discussion
 from codex_session import CodexSession
 from state import ClarificationRequest, DiscussionState
-from api import db
+from api import db, branching
 
 _executor = ThreadPoolExecutor(max_workers=10)
 
@@ -53,6 +53,7 @@ def create_session() -> tuple[str, asyncio.Queue]:
     queue: asyncio.Queue = asyncio.Queue()
     _sessions[session_id] = {
         "queue": queue,
+        "history": [],
         "controls": Controls(),
         "config": None,
         "created_at": datetime.utcnow().isoformat(),
@@ -70,7 +71,15 @@ def session_is_interrupted(session_id: str) -> bool:
     return session is not None and session.get("interrupted", False)
 
 
-async def start_session(session_id: str, config: dict) -> None:
+def live_snapshot(session_id: str) -> dict | None:
+    # Read the transcript already delivered to SSE, never drain the parent's queue.
+    session = _sessions.get(session_id)
+    if session is not None:
+        return dict(config=session['config'], events=[json.loads(raw) for raw in session['history']])
+    return None
+
+
+async def start_session(session_id: str, config: dict, *, prefix: list[dict] | None = None) -> None:
     session = _sessions.get(session_id)
     if session is None:
         return
@@ -80,7 +89,7 @@ async def start_session(session_id: str, config: dict) -> None:
         session["codex"] = CodexSession()
 
     loop = asyncio.get_running_loop()
-    asyncio.create_task(_run_session(session_id, loop, _execute_graph, config, session_id))
+    asyncio.create_task(_run_session(session_id, loop, _execute_graph, config, session_id, prefix))
 
 
 def _session_context(session: dict, loop: asyncio.AbstractEventLoop) -> contextvars.Context:
@@ -119,6 +128,8 @@ async def _run_session(
             return
     except Exception as exc:  # noqa: BLE001
         ctx.run(ev_module.error, str(exc))
+        # _emit schedules queue delivery even when called on the loop itself.
+        await asyncio.sleep(0)
     await _finalize_session(session_id)
 
 
@@ -152,7 +163,7 @@ async def _finalize_session(session_id: str) -> None:
     await session["queue"].put(None)
 
 
-def _execute_graph(config: dict, session_id: str) -> ClarificationRequest | None:
+def _execute_graph(config: dict, session_id: str, prefix: list[dict] | None = None) -> ClarificationRequest | None:
     topic: str = config["topic"].strip()
     agents_config: list = [dict(a) for a in config["agents"]]
     discussion_rounds: int = min(int(config.get("discussion_rounds", 3)), 5)
@@ -168,7 +179,13 @@ def _execute_graph(config: dict, session_id: str) -> ClarificationRequest | None
         else:
             a.setdefault("model", "gpt-5.4")
 
-    ev_module.session_start(topic, agents_config, discussion_rounds)
+    if prefix:
+        discussion_rounds = config['discussion_rounds']
+        ev_module._emit(dict(type='session_start', topic=topic, agents=[
+            {k: a[k] for k in ('name', 'role', 'model')} for a in agents_config
+        ], discussion_rounds=discussion_rounds, branch=config['branch']))
+    else:
+        ev_module.session_start(topic, agents_config, discussion_rounds)
 
     initial_state: DiscussionState = {
         "session_id": session_id,
@@ -205,7 +222,16 @@ def _execute_graph(config: dict, session_id: str) -> ClarificationRequest | None
 
     graph = _get_graph()
     graph_config = {"configurable": {"thread_id": session_id}}
-    result = graph.invoke(initial_state, graph_config)
+    if prefix:
+        inbox = controls.get()
+        branching.restore(prefix, initial_state, inbox)
+        if direction := config['branch']['direction']:
+            inbox.submit('challenge', direction)
+        # Seed the child thread at the same edge as a freshly framed discussion.
+        graph.update_state(graph_config, initial_state, as_node='facilitator')
+        result = graph.invoke(None, graph_config)
+    else:
+        result = graph.invoke(initial_state, graph_config)
     return result["pending_clarification"] if result.get("__interrupt__") else None
 
 
@@ -222,7 +248,7 @@ async def stream_session(session_id: str) -> AsyncGenerator[str, None]:
         return
 
     queue = session["queue"]
-    collected: list[str] = []
+    collected: list[str] = session["history"]
     final_status = "done"
 
     try:
