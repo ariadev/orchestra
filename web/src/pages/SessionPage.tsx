@@ -1,7 +1,8 @@
 import { Chart, ToolActivity } from './Tools'
 import { DecisionBoard, Intervention, VoteResult } from './DecisionBoard'
 import { nextPreview, type Preview } from '../lib/preview'
-import { memo, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { SessionDivider } from './SessionDivider'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { retrySynthesis, streamSession, submitClarification } from '../lib/api'
@@ -141,11 +142,12 @@ export default function SessionPage(props: Props) {
   }, [props.mode]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Auto-scroll when new events arrive
-  useEffect(() => {
+  const followTranscript = useCallback(() => {
     if (atBottomRef.current && feedRef.current) {
       feedRef.current.scrollTop = feedRef.current.scrollHeight
     }
-  }, [events, showBoard, preview, agentsCollapsed])
+  }, [])
+  useEffect(followTranscript, [events, showBoard, preview, agentsCollapsed, followTranscript])
 
   function handleScroll() {
     const el = feedRef.current
@@ -244,9 +246,9 @@ export default function SessionPage(props: Props) {
         ))}
       </nav>
       <div className="flex flex-1 min-h-0">
-        <main className={`relative min-w-0 flex-1 lg:block ${showBoard ? 'hidden' : ''}`}>
+        <main id="session-transcript" className={`relative min-w-0 flex-1 lg:block ${showBoard ? 'hidden' : ''}`}>
           <div ref={feedRef} onScroll={handleScroll} className="h-full overflow-y-auto [overflow-wrap:anywhere]">
-            <div dir={dir} className="max-w-[680px] mx-auto px-5 py-5">
+            <div dir={dir} className="max-w-[680px] lg:max-w-none mx-auto px-5 py-5">
               {status === 'connecting' && events.length === 0 && (
                 <p className="text-[12px] text-[var(--c-muted-2)] py-4">Connecting to session…</p>
               )}
@@ -315,7 +317,8 @@ export default function SessionPage(props: Props) {
             </button>
           </div>
         </main>
-        <aside aria-label="Decision board" className={`w-full overflow-y-auto lg:block lg:w-[36%] lg:max-w-md lg:border-l border-[var(--c-border)] ${showBoard ? '' : 'hidden'}`}>
+        <SessionDivider onResize={followTranscript} />
+        <aside aria-label="Decision board" className={`w-full overflow-y-auto lg:block lg:w-[calc(var(--board-width,36%)_-_0.375rem)] ${showBoard ? '' : 'hidden'}`}>
           <DecisionBoard responding={preview?.stage === 'agent' ? preview.agent : undefined}
             events={events} status={status} sessionId={sessionId}
             maxRounds={props.mode === 'live' ? props.config.discussion_rounds : props.session.config.discussion_rounds} />

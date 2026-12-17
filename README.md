@@ -66,6 +66,7 @@ Offline verification: `ORCHESTRA_LIVE_CACHE=0 .venv/bin/python -m unittest disco
 
 ## Features
 
+- **Resizable workspace**: Drag the divider between the transcript and board, or focus it and use the arrow keys. Double-click or press Enter to reset. Your browser remembers the split. Small screens use tabs instead.
 - **Decision board**: Overview highlights the main blocker after each round, why it matters and what would resolve it. The consensus map groups stated positions as assessed by the round analyst, not votes. Compare shows each agent’s latest proposal, trade-off, objections and cited evidence. Draft a challenge or evidence request there, or call a round-wide vote. Timeline preserves round summaries, revisions and resolved questions. Replay uses saved events, so older sessions may lack these details.
 - **Live input**: Challenge an assumption or add a binding constraint until final review. New constraints reopen earlier choices. Input reaches subsequent model calls, not a response already in progress. If the round limit has been reached, synthesis handles late input directly.
 - **Call a vote**: At round end each member independently chooses a proposal by author or abstains. Each vote request costs one extra model call per member. Results and individual reasons are public on the board. Ballots are advisory, not an automatic decision.

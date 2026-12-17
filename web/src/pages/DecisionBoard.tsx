@@ -130,7 +130,7 @@ export function DecisionBoard({ events, sessionId, status, maxRounds, responding
   const controls = useIntervention(sessionId, pending, votes.length)
   const writable = sessionId && active
   return (
-    <div className="p-4 max-w-xl mx-auto [overflow-wrap:anywhere]">
+    <div className="p-4 max-w-xl lg:max-w-none mx-auto [overflow-wrap:anywhere]">
       <div className="flex items-center justify-between gap-2 mb-4">
         <h2 className={label}><PanelsTopLeft size={16} />Decision board</h2>
         <span className={`${note} font-mono`}>{round ? `Round ${round} / ${maxRounds}` : `Max ${maxRounds} rounds`}</span>
