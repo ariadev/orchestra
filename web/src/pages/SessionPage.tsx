@@ -175,8 +175,11 @@ export default function SessionPage(props: Props) {
   const usage = events[events.length - 1]?.usage
   const legacyTokens = usage ? 0 : events.reduce((sum, e) => sum + ('tokens' in e ? e.tokens || 0 : 0), 0)
   const sessionId = props.mode === 'live' ? props.sessionId : undefined
-  const title = props.mode === 'replay' ? props.session.name || props.session.topic : props.config.topic
-  const subtitle = props.mode === 'replay' && props.session.name ? props.session.topic : undefined
+  const topic = props.mode === 'replay' ? props.session.topic : props.config.topic
+  const framing = events.find((e): e is FacilitatorFramingEvent => e.type === 'facilitator_framing')
+  const name = props.mode === 'replay' ? props.session.name : framing?.title
+  const title = name || topic
+  const subtitle = name && name !== topic ? topic : undefined
   const language = props.mode === 'live' ? props.config.language : (props.session.config.language ?? 'english')
   const dir = language === 'persian' ? 'rtl' : 'ltr'
 

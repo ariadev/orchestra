@@ -11,6 +11,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.types import Command
 
 import events as ev_module
+import streaming
 from graph import build_graph
 from interventions import Controls, controls
 from codex_provider import CodexChat, discussion
@@ -103,6 +104,7 @@ async def _run_session(
     if session is None:
         return
     ctx = _session_context(session, loop)
+    ctx.run(streaming.live.set, True)
     try:
         pending = await loop.run_in_executor(_executor, ctx.run, operation, *args)
         if pending is not None:
@@ -223,9 +225,11 @@ async def stream_session(session_id: str) -> AsyncGenerator[str, None]:
             item = await queue.get()
             if item is None:
                 break
-            collected.append(item)
             try:
-                if json.loads(item).get("type") == "error":
+                kind = json.loads(item).get("type")
+                if kind != "answer_delta":
+                    collected.append(item)
+                if kind == "error":
                     final_status = "error"
             except Exception:
                 pass

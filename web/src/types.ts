@@ -46,6 +46,7 @@ export interface SessionStartEvent {
 
 export interface FacilitatorFramingEvent {
   type: 'facilitator_framing'
+  title?: string
   definition: string
   questions: string[]
   output_type: string

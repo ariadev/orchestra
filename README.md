@@ -84,7 +84,7 @@ Offline verification: `ORCHESTRA_LIVE_CACHE=0 .venv/bin/python -m unittest disco
 
 - **Language and RTL support** — Select the output language for the session. Agents, round summaries, and the final synthesis all respond in the chosen language. The session interface switches to right-to-left layout automatically when Persian is selected.
 
-- **Real-time streaming** — Watch the session unfold live. Every event — framing, each agent's response, round summaries, synthesis — streams to the interface as it happens.
+- **Real-time streaming** — Framing, agent answers and the final report appear incrementally over SSE. Temporary `answer_delta` previews are replaced by complete messages and excluded from saved history.
 
 - **Session history** — Completed sessions are saved and can be replayed in full at any time. Export the final synthesis as Markdown or PDF.
 
@@ -107,7 +107,7 @@ member to change either choice or **Use global** to inherit your defaults. Choos
 model resets the effort to that model’s default. Running sessions retain their selections
 even when paused for clarification. Higher effort may use more time and credits.
 
-Codex mode uses locally generated session titles and never falls back
+Both providers generate session titles in the existing framing call. Codex mode never falls back
 to API billing. Credentials stay with the CLI, which must be on the server’s `PATH`.
 Keep this unauthenticated service private: anyone with API access can spend the server account’s credits.
 For a separate frontend origin, set `ORCHESTRA_WEB_ORIGINS` to a comma-separated list of trusted origins.

@@ -55,7 +55,7 @@ _UI = {
 
 
 def _emit(payload: dict) -> None:
-    if usage := usage_ctx.get():
+    if payload["type"] != "answer_delta" and (usage := usage_ctx.get()):
         payload["usage"] = usage.copy()
     payload["ts"] = datetime.utcnow().isoformat()
     serialized = json.dumps(payload, ensure_ascii=False)

@@ -9,6 +9,7 @@ import json
 from langchain_core.messages import SystemMessage, HumanMessage
 
 import events
+import streaming
 import interventions
 from tools.runtime import cite, evidence_text
 from models import discussion_context, has_shared_history, get_synthesis_llm
@@ -232,7 +233,7 @@ def synthesis_node(state: DiscussionState) -> dict:
         ),
     ]
 
-    result = llm.invoke(messages)
+    result = streaming.invoke(llm, messages, "synthesis")
     raw = result.content
     tokens = events.record_usage(result)
     output: SynthesisOutput = _parse(raw, output_type)

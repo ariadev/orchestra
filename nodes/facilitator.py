@@ -5,6 +5,7 @@ import json
 from langchain_core.messages import SystemMessage, HumanMessage
 
 import events
+import streaming
 from models import get_facilitator_llm
 from state import DiscussionState
 
@@ -54,7 +55,7 @@ def facilitator_node(state: DiscussionState) -> dict:
         HumanMessage(content=f"Topic submitted by the user:\n\n{state['topic']}"),
     ]
 
-    result = llm.invoke(messages)
+    result = streaming.invoke(llm, messages, "framing")
     raw = result.content
     tokens = events.record_usage(result)
     framing = _parse(raw, state["topic"])

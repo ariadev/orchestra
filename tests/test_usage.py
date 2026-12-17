@@ -87,6 +87,8 @@ class UsageTests(unittest.IsolatedAsyncioTestCase):
             send({'id': msg['id'], 'result': result})
             if method == 'turn/start':
                 ids = dict(threadId=params['threadId'], turnId=str(i))
+                for chunk in (replies[i][:-3], replies[i][-3:]):
+                    send(dict(method='item/agentMessage/delta', params=dict(**ids, delta=chunk)))
                 send(dict(method='item/completed', params=dict(
                     **ids, item=dict(type='agentMessage', text=replies[i]))))
                 last = dict(inputTokens=1200, outputTokens=50, cachedInputTokens=1024 if i else 0)
@@ -102,15 +104,22 @@ class UsageTests(unittest.IsolatedAsyncioTestCase):
                       {'name': name, 'role': 'Organizer', 'persona': 'Plan logistics.'}
                       for name in ('Sam', 'Kim')]}
         await runner.start_session(sid, config)
+        previews = []
         async with asyncio.timeout(10):
             async for line in runner.stream_session(sid):
                 event = json.loads(line.removeprefix('data: '))
+                if event['type'] == 'answer_delta':
+                    previews.append((event['stage'], event['agent'], event['delta']))
                 if event['type'] == 'agent_response':
                     self.assertIn(event['content'], ['Meet by the lake.', 'Bring food.'])
                 if event['type'] == 'clarification_request':
                     self.assertEqual(event['usage']['calls'], 2)
                     self.assertTrue(runner.session_is_interrupted(sid))
                     await runner.resume_session(sid, 'Lake Park')
+        self.assertEqual(''.join(delta for _, _, delta in previews), 'PicnicMeet by the lake.Bring food.Lake')
+        self.assertIn(('agent', 'Sam', 'Meet by the lake'), previews)
+        self.assertEqual(previews[-1], ('synthesis', '', 'e'))
+        self.assertNotIn('answer_delta', str(save.call_args.args[3]))
         self.assertEqual(event['type'], 'session_end')
         self.assertEqual(event['usage'], dict(calls=6, total_tokens=7500, input_tokens=7200,
                                               output_tokens=300, cached_input_tokens=5120,

@@ -30,6 +30,7 @@ from langchain_core.messages import SystemMessage, HumanMessage
 from langgraph.types import interrupt
 
 import events
+import streaming
 import interventions
 from tools import runtime
 from models import discussion_context, has_shared_history, get_llm
@@ -381,7 +382,7 @@ def _take_turn(agent_cfg: AgentConfig, state: DiscussionState, current_round: in
     if state.get("tools", {}).get("enabled"):
         raw, tokens, log = runtime.invoke(llm, system_msg, human_msg, state, agent_cfg["name"], current_round)
         return dict(_parse_decision(raw), tool_log=log), tokens
-    result = llm.invoke([system_msg, human_msg])
+    result = streaming.invoke(llm, [system_msg, human_msg], "agent", agent_cfg["name"])
     raw = result.content
     tokens = events.record_usage(result)
 

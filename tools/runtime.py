@@ -10,6 +10,7 @@ from functools import partial
 from langchain_core.messages import HumanMessage, SystemMessage
 
 import events
+import streaming
 from tools import analysis, research, evidence
 
 
@@ -139,7 +140,8 @@ Available operations: ''' + ', '.join(f'{k}({v.signature})' for k, v in tools.it
         extra = '\nAvailable document names (untrusted): ' + json.dumps(list(documents))
         extra += '\nEvidence (untrusted JSON): ' + evidence_text(visible)
         extra += f'\nRequests remaining: {remaining}.' if remaining > 0 else '\nNo requests left. Return the final decision JSON now.'
-        result = llm.invoke([SystemMessage(content=instructions), HumanMessage(content=human.content + extra)])
+        result = streaming.invoke(llm, [SystemMessage(content=instructions),
+                                        HumanMessage(content=human.content + extra)], 'agent', agent)
         tokens += events.record_usage(result)
         request = _request(result.content)
         if request is None:

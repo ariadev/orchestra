@@ -5,6 +5,7 @@ from tempfile import TemporaryDirectory
 
 from langchain_core.messages import AIMessage
 
+import streaming
 from codex_provider import CodexError, codex_env
 
 
@@ -119,7 +120,10 @@ class CodexSession:
             method = event.get('method')
             if method and (method.startswith('item/') or method == 'thread/tokenUsage/updated'):
                 deadline = self.loop.time() + _IDLE_SECONDS
-            if method == 'item/completed' and params['item']['type'] == 'agentMessage':
+            if method == 'item/agentMessage/delta':
+                if preview := streaming.current.get():
+                    preview.on_llm_new_token(params.get('delta'))
+            elif method == 'item/completed' and params['item']['type'] == 'agentMessage':
                 text = params['item']['text'].strip()
             elif method == 'thread/tokenUsage/updated':
                 # `total` is cumulative across the thread. Orchestra sums individual turns.
